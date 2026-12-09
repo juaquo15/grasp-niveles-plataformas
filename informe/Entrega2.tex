@@ -1,0 +1,403 @@
+\documentclass[letter, 10pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage[dvips]{graphicx}
+\usepackage{url}
+\usepackage{array}
+% Figuras de los experimentos (grasp-plataformas/resultados/figuras/*.tex), con \input{...}
+\usepackage{pgfplots}
+\usepgfplotslibrary{statistics}
+\pgfplotsset{compat=1.17}
+% Etiquetas con hasta 3 decimales, para que marcas distintas de D no se vean iguales (p. ej. 0,25)
+\pgfplotsset{every axis/.append style={scaled y ticks=false, scaled x ticks=false, yticklabel style={/pgf/number format/fixed, /pgf/number format/precision=3}, xticklabel style={/pgf/number format/fixed, /pgf/number format/precision=3}}}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usetikzlibrary{shapes.geometric,positioning,arrows.meta}
+% Palabras clave del pseudocódigo en español
+\algrenewcommand\algorithmicrequire{\textbf{Entrada:}}
+\algrenewcommand\algorithmicensure{\textbf{Salida:}}
+\algrenewcommand\algorithmicfor{\textbf{para}}
+\algrenewcommand\algorithmicforall{\textbf{para cada}}
+\algrenewcommand\algorithmicdo{\textbf{hacer}}
+\algrenewcommand\algorithmicif{\textbf{si}}
+\algrenewcommand\algorithmicthen{\textbf{entonces}}
+\algrenewcommand\algorithmicelse{\textbf{si no}}
+\algrenewcommand\algorithmicrepeat{\textbf{repetir}}
+\algrenewcommand\algorithmicuntil{\textbf{hasta que}}
+\algrenewcommand\algorithmicreturn{\textbf{devolver}}
+\algrenewcommand\algorithmicfunction{\textbf{función}}
+\algrenewcommand\algorithmicwhile{\textbf{mientras}}
+\floatname{algorithm}{Algoritmo}
+\usepackage[top=3cm,bottom=3cm,left=3.5cm,right=3.5cm,footskip=1.5cm,headheight=1.5cm,headsep=.5cm,textheight=3cm]{geometry}
+
+
+
+\begin{document}
+% INFORME 2 (Entrega 2, 20 nov 2026, 12:00). Máximo 15 páginas sin contar referencias.
+% Estado del esqueleto (15 nov): Evaluación, Resumen e Introducción escritos con cifras
+% preliminares (revisar al final); Representación, Algoritmo, Experimentos, Resultados y
+% Conclusiones con la guía de contenido en comentarios. Pendiente: Modelo Matemático (plataforma =
+% bloque, R1 a R6 del código, objetivo lexicográfico, D y tope), recorte del Estado del Arte,
+% Retroalimentación del Estado de Avance y correcciones de la Entrega 1 (ambas por transcribir).
+\title{Inteligencia Artificial \\ \begin{Large}Implementación: Problema de Generación de Niveles de Plataformas con GRASP\end{Large}}
+\author{Joaquín Antonio Veliz Carmona}
+\date{\today}
+\maketitle
+
+
+%--------------------No borrar esta secci\'on--------------------------------%
+\section*{Evaluaci\'on}
+
+\begin{tabular}{ll}
+C\'odigo Fuente (20 \%): & \underline{\hspace{2cm}}\\
+Resumen (2 \%): & \underline{\hspace{2cm}}\\
+Introducci\'on (3 \%): & \underline{\hspace{2cm}}\\
+Representaci\'on (10 \%): & \underline{\hspace{2cm}} \\
+Descripci\'on del algoritmo (20 \%): & \underline{\hspace{2cm}} \\
+Experimentos (10 \%): & \underline{\hspace{2cm}} \\
+Resultados (10 \%): & \underline{\hspace{2cm}} \\
+Conclusiones (20 \%): & \underline{\hspace{2cm}}\\
+Bibliograf\'ia (5 \%): & \underline{\hspace{2cm}}\\
+ & \\
+\textbf{Nota Final (100 \%)}: & \underline{\hspace{2cm}}
+\end{tabular}
+%---------------------------------------------------------------------------%
+\vspace{2cm}
+
+
+\begin{abstract}
+El problema de generaci\'on de niveles de plataformas consiste en construir un nivel completable para un juego 2D de desplazamiento lateral, con una cantidad dada de plataformas, enemigos y obst\'aculos y una linealidad que se maximiza o se minimiza seg\'un la instancia. La linealidad mide qu\'e tan parecido es el nivel a una l\'inea recta: se calcula como la desviaci\'on respecto de la recta de m\'inimos cuadrados y se complementa con criterios de variedad que evitan niveles mon\'otonos. Los niveles se construyen con GRASP, un algoritmo greedy aleatorizado seguido de una b\'usqueda local. Se realizaron 1530 ejecuciones sobre las seis instancias oficiales y tres propias. En las oficiales siempre se obtuvieron niveles completables con las cantidades exactas, con tiempos medios de 0,07 a 0,29~s; las instancias propias muy densas en obst\'aculos dejaron violaciones.
+\end{abstract}
+
+\section{Introducci\'on}
+La generación procedural de contenido (PCG) ha ganado mucho interés en el último tiempo, puesto que permite generar niveles de un videojuego de manera prácticamente infinita. Esto facilita su desarrollo, ya que no es necesario colocar a mano cada elemento del nivel, y además hace a los juegos más rejugables, porque los niveles nunca se acaban~\cite{togelius2011}.
+
+Esta técnica ha ganado popularidad especialmente en géneros como los juegos de plataformas y los \textit{roguelike}~\cite{saavedra2026}; este informe se centra en la primera categoría. En ellos, la validez de un nivel depende de la distancia y la altura entre los elementos, lo que implica que el nivel debe poder completarse siguiendo alguna ruta entre ellos con los movimientos disponibles del personaje; es decir, que no existan abismos más anchos de lo que se puede saltar ni una pared de obstáculos que impida el paso. El problema abordado consiste en generar niveles como los de \textit{Super Mario Bros.} que cumplan esta característica de completabilidad y que además tengan la cantidad de elementos que solicita cada instancia, que son plataformas, enemigos y obstáculos~\cite{saavedra2026}.
+
+El enfoque utilizado es GRASP~\cite{feo1995}, que en cada iteración construye un nivel con un procedimiento greedy aleatorizado, controlado por un parámetro $\alpha$, y luego lo mejora con una búsqueda local. El nivel se construye en secuencia de izquierda a derecha, con una plataforma como máximo por columna; la completitud se exige al colocar cada bloque (si la construcción se agota, se repite) y se verifica en tiempo lineal. Al terminar de generar el nivel, se mide su linealidad respecto de una recta de mínimos cuadrados~\cite{smith2010expressive}. La implementación se evaluó con las seis instancias del enunciado y tres propias, más exigentes, con diez semillas por configuración, y se estudió el efecto de $\alpha$, del número de iteraciones, de cada movimiento y de un tope sobre la linealidad. Las seis oficiales se resolvieron siempre con las cantidades exactas, y las propias muestran los límites del método.
+
+El modelo formulado en la Entrega 1 orienta el trabajo posterior, que es este: el propósito de este documento es describir y justificar el diseño de cada componente del algoritmo y evaluar su comportamiento.Las Secciones~\ref{sec:def} a~\ref{sec:alg} definen el problema, revisan el estado del arte y presentan el modelo, la representación y el algoritmo; las Secciones~\ref{sec:exp} y~\ref{sec:res} describen los experimentos y sus resultados; la Sección~\ref{sec:concl} concluye, la Sección~\ref{sec:llm} declara el uso de IA y la Sección~\ref{sec:retro} responde la retroalimentación del Estado de Avance.
+
+\section{Definici\'on del Problema}\label{sec:def}
+El problema consiste en generar de manera automática un nivel de un juego de plataformas 2D de desplazamiento lateral (\textit{side-scrolling}), a partir de un número deseado de elementos: plataformas, enemigos y obstáculos. El jugador debe poder completar el nivel recorriéndolo de izquierda a derecha, corriendo y saltando para superar enemigos y abismos. El objetivo es generar un nivel cuya cantidad de elementos sea lo más cercana posible a la que fija la instancia y que sea completable~\cite{saavedra2026}.
+
+Las variables del problema corresponden principalmente a la posición, la altura y el tamaño de las plataformas, y a la ubicación de los enemigos y obstáculos. Las restricciones corresponden a definir el tamaño, la posición y la separación de las plataformas, de modo que cada salto entre plataformas vecinas sea posible (una condición local); a que cada enemigo u obstáculo esté sobre una plataforma, es decir, que no quede incrustado en ella ni flotando sin superficie; y a que exista un recorrido completo desde el inicio hasta la meta (una condición global). Además, el inicio y el final del nivel deben quedar bien definidos~\cite{saavedra2026}. La condición global (que el nivel sea completable) es la más importante, ya que involucra a todas las plataformas en su conjunto y no a cada una por separado~\cite{smith2009,depontes2022}.
+
+El objetivo es minimizar la diferencia entre la cantidad que fija la instancia y la cantidad real de plataformas, enemigos y obstáculos. Además se consideran la estética y la variabilidad de los niveles, la densidad de enemigos y obstáculos, y la linealidad del recorrido, esto es, cuánto varía la altura de las plataformas entre sí (su verticalidad)~\cite{saavedra2026}.
+
+La dificultad del problema recae principalmente en que el número de niveles posibles crece de manera exponencial con el largo del nivel~\cite{dahlskog2013}, además de que simular a un jugador para comprobar la completitud es costoso~\cite{green2020}. Por otra parte, aspectos como la diversión o el ritmo de juego son difíciles de expresar de manera numérica~\cite{smith2009,dahlskog2013}.
+
+Este problema pertenece a la familia de problemas de PCG, que incluye la generación de mapas, reglas y niveles de otros tipos de juegos~\cite{togelius2011}. Un ejemplo es la generación de mapas para juegos de disparos en primera persona (\textit{FPS}) como \textit{DOOM}, donde la calidad del mapa se mide con otros parámetros, como sus características estructurales~\cite{giacomello2019}. En cambio, en los juegos de plataformas la validez recae en las restricciones físicas. Dentro de la generación de niveles de plataformas se encuentran variantes como la generación de niveles infinitos~\cite{depontes2022}, la generación a partir de las mecánicas que el jugador debe ejecutar~\cite{green2020}, la generación basada en el ritmo~\cite{smith2009} y la basada en niveles existentes~\cite{dahlskog2013,summerville2018}.
+
+\section{Estado del Arte}\label{sec:eda}
+
+\subsection{Origen y marco conceptual}
+
+La generación procedural se utiliza en videojuegos desde la década de 1980, inicialmente para ahorrar memoria, pues en lugar de almacenar cada nivel se guardaban unas pocas reglas y una semilla a partir de las cuales se calculaba el contenido al ejecutar el juego, lo que además ofrecía contenido prácticamente ilimitado~\cite{togelius2011}. Los primeros generadores eran constructivos: producían el contenido en una sola pasada, sin evaluarlo. El estudio académico se consolida hacia 2011, cuando Togelius et al.~\cite{togelius2011} formalizan el PCG basado en búsqueda (SBPCG): un algoritmo de búsqueda, típicamente evolutivo, produce candidatos y una función de evaluación determina cuáles se conservan. Desde entonces, las plataformas son el género más estudiado, con \textit{Super Mario Bros.} como referencia~\cite{summerville2018}. Esa taxonomía clasifica la evaluación en directa (a partir de propiedades observables del contenido), por simulación (un agente juega el contenido) e interactiva (participa un jugador humano); en 2011 los niveles se evaluaban casi siempre de forma directa~\cite{togelius2011}.
+
+\subsection{M\'etodos empleados}
+
+\paragraph{Enfoques constructivos.}
+Smith et al.~\cite{smith2009} generan plataformas 2D a partir del ritmo de las acciones del jugador: primero producen grupos rítmicos y luego una gramática los traduce en geometría. La jugabilidad se asegura por construcción, porque un modelo físico balístico restringe la geometría posible: la trayectoria parabólica del salto fija la altura y el alcance máximos, y la gramática solo coloca plataformas separadas por distancias y desniveles que el personaje puede cruzar. El sistema genera alrededor de 1000 candidatos y elige el mejor con dos críticos. Solo modela dos acciones, no contempla la dificultad y su evaluación es cualitativa~\cite{smith2009}.
+
+\paragraph{Enfoques basados en búsqueda.}
+Dahlskog y Togelius~\cite{dahlskog2013} emplean una estrategia evolutiva $(\mu+\lambda)$ sobre cadenas de 200 ``rebanadas verticales'' de $1\times 13$ bloques extraídas de \textit{Super Mario Bros.} El \textit{fitness} maximiza la cantidad de patrones de diseño presentes (23 patrones en cinco familias) y asigna un valor muy negativo, aunque no infinito, a las secuencias injugables, de modo que se reproducen, pero con una menor frecuencia. Con 24 jugadores, sus niveles resultaron levemente más divertidos que los de la función invertida; el método tiende a sobrecargar el nivel con patrones.
+
+de Pontes et al.~\cite{depontes2022} generan niveles \textit{online} para un juego infinito con optimización por enjambre de partículas (PSO), una técnica en que un conjunto de soluciones candidatas (partículas) se desplaza por el espacio de búsqueda y actualiza su velocidad según su inercia, la atracción de su mejor posición y la del enjambre, ponderadas por coeficientes de inercia y de aceleración. El nivel es una lista de columnas, cada una con una altura (entre 0 y 12 en su juego de prueba) y atributos de pinchos o relojes. La función objetivo simula los saltos con parábolas y penaliza desniveles mayores al salto máximo, abismos demasiado anchos y pinchos contiguos, sin garantizar la completitud.
+
+Green et al.~\cite{green2020} generan primero, con Constrained MAP-Elites, un corpus de 1691 fragmentos (escenas) y luego los ensamblan con FI-2Pop, un algoritmo evolutivo con una población factible y otra infactible. El objetivo es reproducir una traza de referencia: la secuencia de mecánicas de un nivel existente. El cromosoma es una secuencia de escenas etiquetadas según sus mecánicas (las acciones que exige cada fragmento, por ejemplo saltar o pisar a un enemigo), y un agente A* simula el nivel: si no lo completa, la restricción de jugabilidad mide la proporción del nivel que el agente alcanzó a recorrer. Entre el 87~\% y el 100~\% de los niveles resultaron jugables, frente a un 25--28,5~\% de un generador voraz y un 10,75~\% de uno aleatorio. La diversidad queda acotada por el corpus~\cite{green2020}.
+
+\paragraph{Aprendizaje automático y enfoques híbridos.}
+Summerville et al.~\cite{summerville2018} definen la generación mediante aprendizaje automático (PCGML) como la producción de contenido a partir de modelos entrenados con contenido existente (n-gramas, LSTM y cadenas de Markov para \textit{Super Mario Bros.}). Solo sesgan la generación hacia niveles jugables y enfrentan escasez de datos y falta de \textit{benchmarks}. Giacomello et al.~\cite{giacomello2019} combinan una GAN con CMA-ES sobre su espacio latente, de modo que la búsqueda opera sobre un vector de 100 valores reales y no sobre la imagen de $128\times 128$ celdas del nivel; la calidad se mide con siete caracter\'isticas estructurales, como el di\'ametro, la solidez (fracci\'on transitable del casco convexo) y la cantidad de salas. Aunque tratan niveles de \textit{DOOM}, ilustran que buscar en un espacio comprimido es independiente del género; el método no verifica la jugabilidad~\cite{giacomello2019}.
+
+\subsection{Representaciones}
+
+Togelius et al.~\cite{togelius2011} plantean que una buena representación debe tener una dimensionalidad adecuada y alta localidad, es decir, que un cambio pequeño en el genotipo produzca un cambio pequeño en la calidad. Una matriz de \textit{tiles} describe cualquier nivel, pero casi ningún candidato es jugable~\cite{dahlskog2013}. Las representaciones revisadas reducen la dimensionalidad agrupando elementos: acciones rítmicas~\cite{smith2009}, columnas~\cite{depontes2022}, rebanadas~\cite{dahlskog2013}, escenas~\cite{green2020} o un vector latente~\cite{giacomello2019}; Summerville et al.~\cite{summerville2018} las agrupan en secuencias (una lista ordenada de piezas), grillas (una matriz de \textit{tiles}) y grafos (nodos que son escenas y arcos que son sus conexiones). Las unidades predefinidas garantizan piezas válidas pero limitan la variedad al repertorio disponible~\cite{dahlskog2013,green2020}; las columnas parametrizadas mantienen alta localidad y permiten evaluar los saltos de forma local~\cite{depontes2022}; el vector latente comprime más, pero pierde la relación directa con elementos visibles del nivel~\cite{giacomello2019}.
+
+\subsection{S\'intesis comparativa y tendencia actual}
+
+La comparación muestra tres estrategias para la jugabilidad: por construcción~\cite{smith2009}, por penalización en la función objetivo~\cite{dahlskog2013,depontes2022} y por simulación con un agente~\cite{green2020}. Ninguno de los métodos con evaluación directa garantiza que el nivel sea completable; la generación de contenido injugable, que Togelius et al.~\cite{togelius2011} señalan como falla catastrófica en 2011, sigue presente en los métodos de PCGML en 2018~\cite{summerville2018}. La construcción restringe la variedad de mecánicas y la simulación depende de la calidad del agente. Green et al.~\cite{green2020} reportan el mayor porcentaje de niveles jugables, pero no hay un conjunto de pruebas común ni equivalente a las instancias de este proyecto, lo que impide establecer un mejor método. La tendencia apunta a enfoques híbridos que combinan modelos aprendidos con búsqueda~\cite{giacomello2019}, a la composición de niveles a partir de fragmentos validados~\cite{green2020} y al uso de información sobre las acciones del jugador~\cite{green2020,summerville2018}.
+
+\subsection{Posici\'on de este trabajo}
+
+Este trabajo adopta una representación secuencial por bloques, cercana a las columnas de de Pontes et al.~\cite{depontes2022} y a las rebanadas de Dahlskog y Togelius~\cite{dahlskog2013}. A diferencia de la penalización en esos trabajos y de la simulación de Green et al.~\cite{green2020}, la completabilidad se garantiza por construcción y se verifica de forma local en tiempo $O(n)$. La búsqueda emplea GRASP~\cite{feo1995}, técnica asignada que no usan los trabajos revisados, y la linealidad se mide con la métrica $D$ de Smith y Whitehead~\cite{smith2010expressive}. Como ninguno resuelve exactamente este problema, la comparación es cualitativa.
+
+\section{Modelo Matem\'atico}\label{sec:modelo}
+
+El problema se formula como una optimización con restricciones y objetivo lexicográfico: primero se exige un nivel válido con las cantidades solicitadas y después se optimiza la linealidad. La función $f$ y las restricciones provienen del enunciado~\cite{saavedra2026}, junto con un modelo simplificado de la física del salto, como el de Smith et al.~\cite{smith2009} y de Pontes et al.~\cite{depontes2022}. Una \emph{plataforma} es cada bloque individual de una celda sobre el que camina el personaje, contado antes de considerar obstáculos o enemigos. Como el enunciado no fija varios aspectos, se supone que: el nivel es lineal (a lo más un bloque por columna, recorrido de izquierda a derecha); el enemigo se puede pisar; el obstáculo es un peligro que no se pisa, de modo que se salta desde el último bloque seguro hasta el siguiente; el salto no tiene inercia ni carrera, con altura máxima de $J=4$ celdas, alcance horizontal máximo de $L=6$ columnas medido a la altura del despegue y trayectoria parabólica que, si el aterrizaje es más bajo, continúa descendiendo y puede superar las 6 columnas; la posición, el tamaño (una celda) y la separación de los bloques quedan implícitos en la grilla y el alcance del salto; y la densidad no se acota.
+
+\subsection{Par\'ametros y variables}
+Los parámetros son la grilla de $W=150$ columnas ($x\in\{0,\dots,W-1\}$) y $H=16$ filas, con altura máxima de bloque $H_{\max}=H-1=15$ (las 16 filas son usables), altura máxima de un bloque con elemento $H_e=H-2=14$ (su celda $h+1$ debe caber en la grilla) y una zona libre de elementos al inicio de $X_0=10$ columnas; las cantidades solicitadas $P^*,E^*,O^*\in\mathbb{Z}_{\ge 0}$; el salto $(J,L)=(4,6)$; el sentido de la linealidad $\sigma\in\{\textit{max},\textit{min}\}$; y los topes $D^\star_{\textit{min}}=5{,}0$ y $D^\star_{\textit{max}}=0{,}25$ de la linealidad (Sección~\ref{sec:alg}). Un nivel es una secuencia de $n$ bloques $B=(b_1,\dots,b_n)$, con $b_i=(x_i,h_i,e_i)$: la columna $x_i\in\{0,\dots,W-1\}$, la altura $h_i\in\{0,\dots,H_{\max}\}$ y el elemento $e_i\in\{0,1,2\}$ ($0$ ninguno, $1$ enemigo, $2$ obstáculo), ubicado en la celda $h_i+1$. Se definen $N_E=|\{i: e_i=1\}|$ y $N_O=|\{i: e_i=2\}|$. Un bloque es \emph{seguro} si $e_i\neq 2$; sean $s_1<\dots<s_m$ los índices de los bloques seguros, de modo que entre dos seguros consecutivos solo hay obstáculos.
+
+\subsection{Salto}
+Sea $\nabla=h_b-h_a$ el desnivel entre el despegue y el aterrizaje: $\nabla>0$ al subir, $\nabla<0$ al bajar y $\nabla=0$ a la misma altura. La trayectoria se adapta a cada salto: es la parábola de altura máxima $J$ sobre el despegue que pasa por el aterrizaje $(\Delta x,\nabla)$, con vértice en $c=\Delta x/(1+\sqrt{1-\nabla/J})$, de modo que a $d$ columnas del despegue alcanza la altura relativa
+\begin{equation}
+y_{\Delta x,\nabla}(d)=J-J\,\frac{(d-c)^2}{c^2},\qquad c\le \tfrac{L}{2}.
+\end{equation}
+La condición $c\le L/2$ expresa que el alcance es de $L=6$ columnas a la altura del despegue. Con $\nabla=0$ y $\Delta x=6$ resulta la parábola $4-\tfrac{4}{9}(d-3)^2$. El avance máximo es
+\begin{equation}
+M(\nabla)=\begin{cases}
+\left\lfloor \tfrac{L}{2}\bigl(1+\sqrt{1-\nabla/J}\bigr)\right\rfloor & \nabla\le J,\\
+0 & \nabla>J,
+\end{cases}
+\end{equation}
+que da $M=3,4,5,5$ para $\nabla=4,3,2,1$, $M=6$ para $\nabla=0,-1,-2,-3$ y $M=7,8,9$ para $\nabla=-4,-8,-15$. Un único alcance de salto rige tanto para los vacíos entre bloques como para los obstáculos que se sobrevuelan.
+
+\subsection{Funci\'on objetivo}
+La función del enunciado~\cite{saavedra2026} es $f(B)=|n-P^*|+|N_E-E^*|+|N_O-O^*|$, con óptimo $f=0$. Sea $V(B)$ la cantidad de restricciones incumplidas, que incluye los términos de $f$ y las violaciones de (R2), (R3), (R5), (R6) y (R7); $V(B)=0$ equivale a un nivel factible. Como criterio de linealidad se usa la métrica $D$ de Smith y Whitehead~\cite{smith2010expressive}: con $\hat h(x)=\hat a+\hat b\,x$ la recta de mínimos cuadrados por los puntos $(x_i,h_i)$,
+\begin{equation}
+D(B)=\frac{1}{n}\sum_{i=1}^{n}\bigl|h_i-\hat h(x_i)\bigr|,
+\end{equation}
+donde $D=0$ indica un nivel sobre una recta; para reportar se usa $D/H_{\max}$. Sea además $c(B)=|\{i<n: h_{i+1}\neq h_i\}|$ la cantidad de cambios de altura y $Q(B)=\sum_j \ell_j^2$ la suma de los cuadrados de los largos $\ell_j$ de los tramos de bloques consecutivos a la misma altura (las ``plataformas de descanso''), que penaliza los tramos largos. El objetivo es lexicográfico:
+\begin{equation}
+\min_{B}\;\bigl(V(B),\;G_\sigma(B)\bigr),\qquad
+\begin{aligned}
+G_{\textit{max}}&=\bigl(\max(D(B),D^\star_{\textit{max}}),\,Q(B)\bigr),\\
+G_{\textit{min}}&=\bigl(-\min(D(B),D^\star_{\textit{min}}),\,-c(B)\bigr).
+\end{aligned}
+\end{equation}
+Así, primero se minimizan las violaciones; después, en las instancias \textit{max} se minimiza $D$ hasta el tope $D^\star_{\textit{max}}$ y, a igual valor, se prefieren tramos planos cortos; en las \textit{min}, se maximiza $D$ hasta el tope $D^\star_{\textit{min}}$ y a igual valor se prefiere más cambios de altura. El tope de las \textit{min} evita niveles de dos mesetas (alturas mínima y máxima) con pocos cambios, contrarios a la ``baja linealidad'' como ``múltiples cambios de altura'' del enunciado. El de las \textit{max} evita que minimizar $D$ lleve a niveles perfectamente planos, casi iguales entre ejecuciones y con recorridos uniformes; se eligi\'o $D=0{,}25$ entre los umbrales evaluados (Sección~\ref{sec:res}) porque acorta los tramos planos y mantiene una desviaci\'on peque\~na respecto de la recta; no es un l\'imite te\'orico.
+
+\subsection{Restricciones}
+\textbf{(R1) Plataformas:} $n=P^*$. \textbf{(R2) Inicio, meta y orden:} $x_1=0$, $x_n=W-1$ y $x_i<x_{i+1}$ para todo $i<n$ (a lo más un bloque por columna); el constructor fija además $h_1,h_n\le H_e$, para dibujar al personaje (S) y la meta (G) dentro de la grilla.
+
+\textbf{(R3) Completitud.} Cada par de bloques seguros consecutivos $a=s_t$, $b=s_{t+1}$ debe estar unido por un salto válido, cuyo arco pasa por encima de los obstáculos intermedios:
+\begin{align}
+1 \le x_b-x_a &\le M(h_b-h_a), \\
+y_{x_b-x_a,\,h_b-h_a}(x_k-x_a) &\ge h_k-h_a+1 && \forall k,\; a<k<b.
+\end{align}
+La segunda condición exige que los pies del personaje, a altura $h_a+1+y(\cdot)$, queden sobre la celda $h_k+1$ del obstáculo.
+
+\textbf{(R4) Cantidades:} $N_E=E^*$ y $N_O=O^*$. \textbf{(R5) Inicio y meta sin elementos:} $e_1=e_n=0$. \textbf{(R7) Zona libre y altura de los elementos:} si $e_i\neq 0$, entonces $x_i\ge X_0$ y $h_i\le H_e$, de modo que no haya enemigos ni obstáculos cerca del inicio y la celda del elemento quede dentro de la grilla. $X_0=10$; si la instancia no cabe, el algoritmo lo reduce de a una columna (Secci\'on~\ref{sec:alg}).
+
+\textbf{(R6) Obstáculo en el camino.} Cada obstáculo intermedio entre los seguros $a$ y $b$ no puede estar más bajo que ambos: $h_k \ge \min(h_a,h_b)$ para todo $a<k<b$. Sin ella, al maximizar $D$ los obstáculos quedaban en el suelo, bajo un camino que iba por arriba, y el jugador nunca los encontraba.
+
+\subsection{Completitud y factibilidad}
+Como hay un bloque por columna y los obstáculos no se pisan, el personaje solo avanza de un bloque seguro al siguiente, de modo que (R3) y (R6) caracterizan la completabilidad en este modelo conservador (no se omiten bloques seguros), y se verifican en tiempo $O(n)$ sin simular a un agente como en Green et al.~\cite{green2020}. Además, para cruzar $W-1=149$ columnas, la comprobación de llegada del generador supone saltos de a lo más 6 columnas, de modo que necesita al menos $\lceil 149/6\rceil+1=26$ bloques seguros (las caídas largas podrían permitir menos, pero esa comprobación no las cuenta). Por eso exige para $f=0$ que $P^*-O^*\ge 26$ y $E^*+O^*\le P^*-2$; es una condición del generador, no una prueba de imposibilidad del modelo. Si no se cumple la primera, el generador no logra $f=0$ y el objetivo equivale a minimizar $f$.
+
+\paragraph{Cambios respecto de la Entrega 1.} La Entrega 1 modelaba tramos de largo variable; las instancias aclararon que una plataforma es un bloque individual, por lo que el largo, la separación y la continuidad de los tramos se reemplazan por (R2) y el alcance del salto, se elimina la restricción de densidad y se agregan (R6) y (R7). El modelo actual admite escaleras y rampas, que la continuidad de tramos impedía, y un único alcance de salto reemplaza a los parámetros separados de vacíos y obstáculos.
+
+\section{Representaci\'on}\label{sec:repr}
+
+\subsection{Estructura e interpretación}
+Un nivel es una secuencia ordenada de bloques $B=(b_1,\dots,b_n)$, con $b_i=(x_i,h_i,e_i)$: la columna $x_i$, la altura $h_i\in\{0,\dots,15\}$ y el elemento $e_i\in\{\text{ninguno},\text{enemigo},\text{obstáculo}\}$ que soporta en la celda $h_i+1$. Las columnas son estrictamente crecientes, $0=x_1<\dots<x_n=149$, de modo que hay a lo más un bloque por columna y el primero y el último son el inicio y la meta. Un bloque sin obstáculo es seguro y el personaje avanza de uno seguro a otro, saltando los obstáculos intermedios. En la Figura~\ref{fig:repr}, el salto del bloque 2 al 4 supera el obstáculo de la columna 105: el arco pasa sobre su celda (R3).
+
+\input{figuras/fig_representacion_corta.tex}
+
+\subsection{Propiedades y justificación}
+\paragraph{Correspondencia y óptimo.} El orden por columnas elimina las permutaciones, por lo que cada nivel tiene una única representación y toda secuencia de columnas crecientes describe un único nivel: la correspondencia es uno a uno. Se representan todos los niveles lineales con a lo más una plataforma por columna, así que están todas las soluciones factibles del modelo y, en particular, una óptima. Quedan fuera las plataformas superpuestas, limitación del modelo lineal.
+
+\paragraph{Tamaño del espacio.} Con las cantidades y los extremos fijos (R1, R2, R4, R5), el número de representaciones es
+\begin{equation}
+|S| \le \binom{148}{n-2}\; 16^{\,n}\; \frac{(n-2)!}{E!\,O!\,(n-2-E-O)!},
+\end{equation}
+con factores para columnas, alturas y bloques con enemigo u obstáculo (una cota superior, pues (R7) excluye algunas ubicaciones de elementos). Para la instancia 1 ($n=75$, $E=20$, $O=15$), $|S|\leq 1{,}3\cdot 10^{164}$, frente a $4^{150\cdot 16}\approx 10^{1445}$ de una matriz de celdas con cuatro tipos sobre la misma grilla.
+
+\paragraph{Justificación.} El desnivel y la distancia entre vecinos, únicos datos de la regla de salto, se leen directamente. La completitud se verifica en $O(n)$ y modificar un bloque solo afecta a los saltos que lo usan o lo sobrevuelan, por lo que cada movimiento se valida localmente: M1 cambia $h_i$, M2 cambia $x_i$ entre sus vecinos (conserva orden y $n$) y M3 reubica elementos. Así, la búsqueda parte de una construcción completable y se mueve entre niveles completables sin penalizar los imposibles, como en~\cite{dahlskog2013,depontes2022}; en las 1020 ejecuciones oficiales de la Sección~\ref{sec:res} ninguna solución incumplió R2, R3, R5, R6 ni R7. Es una variante de la lista de columnas de de Pontes et al.~\cite{depontes2022} que lista solo las columnas ocupadas y fija el número exacto de plataformas; a diferencia de las rebanadas de~\cite{dahlskog2013}, alturas y posiciones son libres. Cumple los criterios de Togelius et al.~\cite{togelius2011}: dimensionalidad moderada ($3n$ valores) y alta localidad.
+
+\section{Descripci\'on del algoritmo}\label{sec:alg}
+
+\subsection{Visión general}
+El algoritmo implementa GRASP~\cite{feo1995} sobre la representación de la Sección~\ref{sec:repr}. Cada iteración construye un nivel con un procedimiento greedy aleatorizado, que es completable (R2, R3, R5, R6; si se agotan los candidatos se repite hasta 200 veces; si todas fallan, el salto inválido cuenta como violación) y que cumple las cantidades exactas (R1, R4) y la zona libre (R7) cuando la heurística logra ubicar todos los elementos, y lo mejora con una búsqueda local que no deja de ser completable ni aumenta las violaciones. Si queda alguna violación, el procedimiento externo reduce de a una la zona libre inicial (de 10 a 0 columnas) y repite el GRASP; entre zonas conserva el resultado con menos violaciones y, si empatan, el de la zona libre más grande, sin comparar $D$ (el comparador de la Sección~\ref{sec:alg-eval} rige solo dentro de cada GRASP). Se repiten $N$ iteraciones y se conserva el mejor nivel según la Sección~\ref{sec:alg-eval}. Los parámetros son $N$, el parámetro $\alpha\in[0,1]$ de la lista restringida de candidatos (RCL) y la semilla; el criterio de término es completar las $N$ iteraciones, y cada búsqueda local termina sola al alcanzar un óptimo local. El Algoritmo~\ref{alg:grasp} muestra su estructura.
+
+
+\begin{algorithm}[ht]
+\footnotesize
+\caption{GRASP para una zona libre dada}\label{alg:grasp}
+\begin{algorithmic}[1]
+\Require instancia $(P^*,E^*,O^*,\text{objetivo})$, $\alpha$, $N$, semilla
+\State $B^\star \gets \emptyset$
+\For{$it = 1,\dots,N$}
+  \State $B \gets \textsc{Construir}(\alpha)$ \Comment{Algoritmo~\ref{alg:cons}}
+  \State $B \gets \textsc{BúsquedaLocal}(B)$; \textbf{si} $B$ es mejor que $B^\star$ \textbf{entonces} $B^\star \gets B$
+\EndFor
+\State \Return $B^\star$
+\Statex
+\Function{BúsquedaLocal}{$B$}
+  \Repeat
+    \State si faltan obstáculos, aplicar M3 (si coloca uno, continuar con M1 y M2 en la misma vuelta)
+    \ForAll{bloque interior $i$, en orden aleatorio}
+      \State probar M1 y M2 sobre $i$; aplicar la primera alteración válida que mejore estrictamente y reiniciar el ciclo
+    \EndFor
+  \Until{no hubo mejora ni reparación}
+  \State \Return $B$
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Función de evaluación}\label{sec:alg-eval}
+La evaluación sigue el objetivo lexicográfico del modelo. Primero se cuentan las \emph{violaciones} $v(B)$: la diferencia absoluta de plataformas, enemigos y obstáculos respecto de lo solicitado ($f$ del enunciado), más una unidad por cada otra restricción incumplida (extremos mal ubicados, elementos sobre ellos o fuera de la zona permitida, saltos inválidos, incluida la condición de obstáculo en el camino); un nivel es factible si y solo si $v(B)=0$. Luego se compara la linealidad $D$ de Smith y Whitehead~\cite{smith2010expressive}, la desviación media de las alturas respecto de la recta de mínimos cuadrados, $D=\frac{1}{n}\sum_i |h_i-\hat h(x_i)|$. Un nivel $B$ es \emph{mejor} que $B'$ si, en este orden: (1) tiene menos violaciones; (2) con las mismas violaciones, en instancias \emph{max} tiene menor $\max(D,D_{\text{tope}}^{\textit{max}})$ y, si empatan, menor suma $Q$ de cuadrados de los tramos planos; (3) con las mismas violaciones, en instancias \emph{min} tiene mayor $\min(D,D_{\text{tope}})$ y, si empatan, más cambios de altura. No hay una función escalar con penalizaciones: así un nivel con violaciones nunca supera a uno factible, sin importar su $D$. La evaluación toma tiempo $O(n)$.
+
+Tres parámetros intervienen en la comparación. $\varepsilon=10^{-9}$ define cuándo dos valores de $D$ son iguales, para que la búsqueda no acepte como mejora un error de redondeo y cicle. $D_{\text{tope}}^{\textit{min}}=5{,}0$ se introdujo porque, al maximizar $D$ sin tope, los niveles \emph{min} convergían a dos mesetas (alturas mínima y máxima) con pocos cambios de altura, a pesar de que el enunciado describe la baja linealidad como ``múltiples cambios de altura''~\cite{saavedra2026}; con el tope, una vez alcanzado $D$, la búsqueda pasa a aumentar los cambios de altura. En la instancia 3, el tope sube los cambios de $28{,}5$ a $66{,}3$ a cambio de bajar $D$ de $6{,}79$ a $5{,}0$ (Sección~\ref{sec:res}).
+El segundo tope, $D_{\text{tope}}^{\textit{max}}=0{,}25$, se agrega solo para dar variedad a los niveles: sin él, minimizar $D$ llevaba a niveles planos, con un bloque cada dos columnas y casi iguales entre semillas, y con el tope los niveles \emph{max} con $D\le 0{,}25$ se consideran igual de lineales y gana el de tramos planos más cortos. Ambos topes son decisiones de diseño propias, pues el enunciado no define cómo medir la linealidad.
+
+\subsection{Inicialización: construcción greedy aleatorizada}
+La construcción (Algoritmo~\ref{alg:cons}) arma un nivel en tres pasos guiados por una RCL: se calcula un costo por candidato y se elige al azar entre los de costo $\le c_{\min}+\alpha(c_{\max}-c_{\min})$. Con $\alpha=0$ la elección es puramente greedy (solo se rompen empates al azar) y con $\alpha=1$ es uniforme entre los candidatos válidos.
+
+\begin{algorithm}[ht]
+\footnotesize
+\caption{\textsc{Construir}($\alpha$)}\label{alg:cons}
+\begin{algorithmic}[1]
+\State \textbf{Plan de obstáculos:} elegir $O^*$ índices interiores, sin contiguos si es posible; costo $-$(distancia en índices al obstáculo más cercano); RCL($\alpha$)
+\State $B \gets [(0,\;h_{ini},\;\text{ninguno})]$ con $h_{ini}$ aleatoria en $\{0,\dots,14\}$; $s \gets 1$ \Comment{$s$: último bloque seguro}
+\For{$k = 2,\dots,P$}
+  \State ventana de ritmo: $\max(1,\lfloor R/q\rfloor-\delta) \le dx \le \min(6,\lceil R/q\rceil+\delta)$ ($\delta=1$ en \emph{max}, 0 en \emph{min}), con $R=149-x_{k-1}$ columnas y $q=P-k+1$ bloques por ubicar
+  \State $C \gets$ pares $(x,h)$ válidos del tipo que indica el plan (obstáculo o seguro); si $C=\emptyset$, relajar la ventana a $1\le dx\le 6$ (hasta 9 en un bloque seguro más bajo)
+  \While{$C=\emptyset$ \textbf{y} quedan obstáculos en el plan} quitar el siguiente del plan; recalcular $C$ \EndWhile
+  \State costo de $(x,h)$: distancia de $h$ a la recta objetivo en \emph{max}, $-|h-h_{k-1}|$ en \emph{min}; elegir de la RCL($\alpha$) y agregar a $B$; si es seguro, $s \gets k$
+\EndFor
+\State \textbf{Elementos faltantes:} ubicar los obstáculos que salieron del plan y luego los $E^*$ enemigos en bloques interiores libres que admitan elementos (R7; obstáculo solo si la vecindad sigue válida); costo $-$(distancia al elemento más cercano); RCL($\alpha$)
+\State \Return $B$
+\end{algorithmic}
+\end{algorithm}
+
+Un obstáculo no se puede pisar y cada uno exige un salto desde el último bloque seguro; si se colocaran después de los bloques, la construcción fallaba con frecuencia (86\,\% en la instancia 5, en una prueba temprana). Por eso un plan previo reparte los obstáculos a lo largo del nivel, sin usar las primeras columnas (R7), y la construcción de bloques lo respeta. El bloque $k$ se ubica a una distancia $dx$ del anterior dentro de la ventana de ritmo, que reparte las columnas restantes entre los bloques restantes con una holgura de $\pm 1$ columna en las instancias \emph{max} (sin ella, el nivel se amontonaba al final; en \emph{min} es cero). Un candidato debe además permitir llegar exactamente a $x=149$ y cumplir las condiciones de su tipo: un bloque seguro, el salto válido desde $s$ (R3); un bloque con obstáculo, quedar a lo más a 5 columnas de $s$ (menos una por cada obstáculo planificado que le sigue), con el arco sobre él y no más bajo que $s$ (R6). Si no hay candidatos ni siquiera sin ventana, se saca del plan el siguiente obstáculo y se intenta ubicar al final. La altura se elige con un costo local: en \emph{max}, la distancia a una recta objetivo que va de la altura de inicio a una altura de llegada aleatoria (como $D$ no depende de la pendiente, un nivel inclinado es tan lineal como uno plano); en \emph{min}, $-|dy|$, que prefiere los cambios grandes. Es una heurística local, porque $D$ depende de una recta ajustada a todo el nivel, que no existe durante la construcción.
+
+\subsection{Movimientos de la búsqueda local}
+Los tres movimientos se aplican con primera mejora y conservan la completabilidad y no aumentan las violaciones: cada alteración (que debe respetar también R7) se acepta únicamente si los saltos que usan al bloque modificado, o pasan por encima de él, siguen siendo válidos (validación local) y el nivel mejora estrictamente según la Sección~\ref{sec:alg-eval}.
+
+\paragraph{M1: cambiar la altura de un bloque.} Se prueban las alturas de $0$ a $15$ de un bloque interior (hasta $14$ si lleva un elemento). Reduce $D$ directamente: acerca el bloque a la recta de regresión (en \emph{max}), donde además rompe los tramos planos largos, o lo aleja y crea cambios de altura (en \emph{min}). Ejemplo (\emph{min}): un bloque a $h=5$ con vecinos a $h=5$ a 2 columnas de cada lado pasa a $h=9$; se acepta si los saltos de $+4$ (alcance 3) y de $-4$ (alcance 7) siguen siendo válidos y $D$ aumenta, lo que depende del resto del nivel porque la recta de regresión es global.
+
+\paragraph{M2: desplazar un bloque en $x$.} Se prueban las columnas libres entre el bloque anterior y el siguiente, para conservar el orden por $x$ y un bloque por columna. Se diseñó para corregir el espaciado y modificar la recta sin cambiar las alturas. Ejemplo: un bloque en $x=40$ con vecinos en $x=37$ y $x=44$ pasa a $x=41$; conserva el orden y se acepta si los dos saltos siguen siendo válidos y el comparador mejora estrictamente; si no (por ejemplo, con alturas constantes, donde mover $x$ no cambia $D$), se rechaza.
+
+\paragraph{M3: reubicar un elemento y colocar un obstáculo faltante.} Mover un elemento no cambia $D$ ni las cantidades, por lo que la búsqueda lo rechazaría siempre; por eso M3 es un movimiento compuesto, que solo actúa si faltan obstáculos: (1) se mueve un elemento (enemigo u obstáculo) de un bloque $i$ a un bloque libre $j$; (2) se busca un bloque libre $k$ donde ahora quepa uno de los obstáculos faltantes. Se acepta si la vecindad es válida en $i$ y $j$ (cuando el elemento es un obstáculo) y en $k$, de modo que las violaciones bajan en uno. Su costo es $O(n^2)$ movimientos por $O(n)$ posiciones, pero solo se usa con violaciones. La Figura~\ref{fig:m3} muestra un caso real: el elemento de $i$ pasa a $j$ y un obstáculo faltante se coloca en $k$; hay que validar los saltos que usan o sobrevuelan $i$, $j$ y $k$, y las violaciones bajan en uno.
+
+\begin{figure}[ht]
+\centering
+\resizebox{0.62\linewidth}{!}{\input{figuras/fig_alg_m3.tex}}
+\caption{M3 sobre \textit{extra1} (semilla 3, $N=1$, $\alpha=0{,}3$): gris, bloques; naranja, elementos; azul, arcos de salto (esquemáticos). Izquierda, antes (11 violaciones); derecha, después (10).}
+\label{fig:m3}
+\end{figure}
+
+
+\subsection{Intensificación y diversificación}
+La búsqueda local intensifica (M1 y M2 hasta un óptimo local; M3 repara elementos sin ubicar) y la diversificación viene de la construcción aleatoria ($\alpha$) y los reinicios ($N$).
+
+\section{Experimentos}\label{sec:exp}
+
+\subsection{Objetivos}
+La experimentación busca responder: (E1) cómo afecta $\alpha$ a la calidad, (E2) cuánto mejora el resultado al aumentar $N$ y a qué costo, (E3) cuánto aporta cada movimiento de la búsqueda local, (E4) cómo cambia el compromiso entre $D$ y los cambios de altura al variar el tope en las instancias \textit{min} y (E5) cómo afecta el tope $D^\star_{\textit{max}}$ en las \textit{max}. Además se verifica que las oficiales se resuelvan siempre con cantidades exactas y un nivel completable.
+
+\subsection{Instancias}
+Se usan las seis instancias del enunciado~\cite{saavedra2026}, todas en una grilla de $150\times 16$ celdas, y tres instancias propias que no provienen del enunciado y que se incluyen con el código (Cuadro~\ref{tab:inst}). \textit{extra1} y \textit{extra2} tienen muchos obstáculos (124 y 148), de modo que solo $26$ y $2$ bloques pueden ser seguros, y \textit{extra2} no admite solución exacta; \textit{extra3} combina muchos enemigos y obstáculos con menos plataformas.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{lrrrc}
+\hline
+\textbf{Instancia} & \textbf{Plataformas} & \textbf{Enemigos} & \textbf{Obstáculos} & \textbf{Linealidad} \\ \hline
+inst1 & 75 & 20 & 15 & \textit{max} \\
+inst2 & 50 & 20 & 15 & \textit{max} \\
+inst3 & 75 & 20 & 15 & \textit{min} \\
+inst4 & 100 & 20 & 15 & \textit{min} \\
+inst5 & 50 & 20 & 15 & \textit{min} \\
+inst6 & 75 & 15 & 35 & \textit{min} \\ \hline
+extra1 (propia) & 150 & 0 & 124 & \textit{max} \\
+extra2 (propia) & 150 & 0 & 148 & \textit{min} \\
+extra3 (propia) & 120 & 40 & 50 & \textit{min} \\ \hline
+\end{tabular}
+\caption{Instancias utilizadas.}
+\label{tab:inst}
+\end{table}
+
+\subsection{Indicadores y metodología}
+Para cada solución se registran las violaciones $V$, la linealidad $D$, los cambios de altura $c$, el mayor tramo plano, la fracción de bloques en el tercio más cargado (33\,\% indica un reparto parejo) y el tiempo. Cada configuración se ejecuta con diez semillas y un único $\alpha$; los valores de referencia son $\alpha=0{,}3$, $N=50$ y los tres movimientos. En E1, $\alpha\in\{0;\,0{,}1;\,0{,}2;\,0{,}3;\,0{,}5;\,0{,}7;\,1\}$; en E2, $N\in\{10,50,100,200\}$; en E3, cuatro conjuntos de movimientos; en E4, $D^\star_{\textit{min}}\in\{3{,}5;\,4{,}5;\,5{,}0;\,5{,}5\}$ y sin tope; y en E5, $D^\star_{\textit{max}}\in\{0;\,0{,}25;\,0{,}5;\,1\}$ (solo en las \textit{max}). El criterio de término es completar $N$ iteraciones por zona libre, hasta lograr 0 violaciones o agotar las zonas $10,\dots,0$. Los resultados se resumen con la media y la desviación estándar de las diez semillas.
+
+\subsection{Entorno}
+El c\'odigo se compil\'o con \texttt{g++} 16.2 (\texttt{-O2}, C++17) y se ejecut\'o en un port\'atil con un AMD Ryzen 3 4300U (cuatro n\'ucleos, 14~GB) bajo Linux.
+
+\section{Resultados}\label{sec:res}
+
+\subsection{Instancias oficiales}
+El Cuadro~\ref{tab:of} resume la configuración de referencia ($\alpha=0{,}3$, $N=50$, M1, M2 y M3) en las seis instancias del enunciado, con la media y la desviación estándar de diez semillas. Las 1020 ejecuciones sobre ellas (de 1530) terminaron con cero violaciones y ninguna super\'o 1,17~s ($N=200$). En las \textit{max}, $D$ queda en el tope $D^\star_{\textit{max}}=0{,}25$ y los cambios de altura van de 16 a 25; en las \textit{min}, $D$ coincide con el tope $D^\star_{\textit{min}}=5{,}0$ y los cambios van de 44 a 90.
+
+\begin{table}[ht]
+\centering
+\scriptsize
+\input{figuras/tabla_oficiales.tex}
+\caption{Instancias oficiales, configuración de referencia (media $\pm$ desviación de 10 semillas; tiempos con tres corridas en paralelo).}
+\label{tab:of}
+\end{table}
+
+\subsection{Efecto de $\alpha$ y de $N$ (E1 y E2)}
+La Figura~\ref{fig:alfa} (arriba) muestra la distribuci\'on de diez semillas para cada $\alpha$. En la instancia~1 (\textit{max}), $D$ casi no var\'ia con $\alpha$ (0,245 a 0,249, en el tope); cambia la forma: con $\alpha\le 0{,}3$ el mayor tramo plano mide 6,4 a 8,5 bloques y con $\alpha=1$, 12,6; el tiempo pasa de 0,06~s a 0,40~s. En las \textit{min}, $\alpha$ casi no influye. Con $N$ (abajo), $D$ ya est\'a en el tope con $N=10$; los cambios de altura aumentan (instancia~1: de 22,6 a 30,6) y el tiempo es proporcional a $N$ (0,02~s a 0,51~s).
+
+\begin{figure}[ht]
+\centering
+\begin{minipage}[t]{0.49\linewidth}\centering\scalebox{0.5}{\input{figuras/cajas_alfa_inst1.tex}}\end{minipage}
+\begin{minipage}[t]{0.49\linewidth}\centering\scalebox{0.5}{\input{figuras/cajas_alfa_inst3.tex}}\end{minipage}\\[2pt]
+\scalebox{0.5}{\input{figuras/iteraciones.tex}}
+\caption{Arriba: efecto de $\alpha$ ($N=50$; bigotes: mínimo y máximo), con $D$ en la instancia 1 (izquierda) y cambios de altura en la 3 (derecha). Abajo: efecto de $N$ ($\alpha=0{,}3$), con $D$ medio en instancias \textit{max} (izquierda) y cambios de altura medios en \textit{min} (derecha).}
+\label{fig:alfa}
+\end{figure}
+
+\subsection{Aporte de cada movimiento (E3)}
+La Figura~\ref{fig:tope} (izquierda) compara la construcci\'on sin b\'usqueda local con M1, M1+M2 y M1+M2+M3 ($\alpha=0{,}3$, $N=50$). M1 es el movimiento que mejora: lleva $D$ de 0,49 a 0,25 en la instancia~1 y de 2,68 a 5,01 en la 3, es decir, hasta el tope. No se observ\'o una mejora consistente de $D$ con M2: la diferencia pareada por semilla entre M1+M2 y M1 es peque\~na en las seis oficiales (instancia~1: $0{,}0000$, con error est\'andar $0{,}0016$). En el criterio secundario el efecto depende de la instancia: en la instancia~1 la suma $Q$ de cuadrados de los tramos planos baja de 398 a 336, y en la 3 los cambios bajan de 67,8 a 66,3. En las oficiales M3 mantiene las 0 violaciones y solo cambia algunas trayectorias; reduce las violaciones de \textit{extra1} de $5{,}1$ a $1{,}7$ y las de \textit{extra2} de $110{,}9$ a $39{,}8$.
+
+\subsection{Tope de $D$ en instancias \textit{min} (E4)}
+La Figura~\ref{fig:tope} (derecha) grafica el $D$ medio frente a los cambios de altura medios de las instancias 3 a 6 (topes $3{,}5$; $4{,}5$; $5{,}0$; $5{,}5$ y sin tope). $D$ siempre alcanza el tope, que fija el compromiso (instancia~3: sin tope, $D=6{,}79$ con 28,5 cambios; con tope 5,0, 66,3 cambios).
+
+\begin{figure}[ht]
+\centering
+\begin{minipage}[c]{0.56\linewidth}\centering\scriptsize
+\resizebox{\linewidth}{!}{\input{figuras/tabla_movimientos.tex}}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.42\linewidth}\centering
+\scalebox{0.5}{\input{figuras/tope.tex}}
+\end{minipage}
+\caption{Izquierda: aporte de los movimientos ($D$ medio y violaciones medias, viol.). Derecha: compromiso entre $D$ y cambios de altura al variar el tope $D^\star$ (instancias 3 a 6).}
+\label{fig:tope}
+\end{figure}
+
+\subsection{Tope de $D$ en instancias \textit{max} (E5)}
+El tope $D^\star_{\textit{max}}$ regula cu\'an planos son los niveles \textit{max} (instancia~1, 10 semillas, sin violaciones). Sin tope, $D=0{,}01$ y el nivel es casi plano (72 bloques seguidos a una altura). Con 0,25 hay 25,3 cambios y tramos de 8 bloques; con 0,5, 57,6 cambios y tramos de 3,9, y con 1,0 todos los pasos cambian de altura (74 cambios): un zigzag. Se adopt\'o 0,25 como compromiso: acorta los tramos planos sin llegar a \'el.
+
+\subsection{Variedad entre semillas}
+La Figura~\ref{fig:var} muestra la instancia~1 con las semillas 1 a 3 (misma configuraci\'on): los perfiles difieren y el mayor tramo plano es de 6 a 11 bloques. Para medirlo se compararon las 45 parejas de diez semillas por la proporci\'on de celdas coincidentes (intersecci\'on sobre uni\'on, \texttt{herramientas/variedad.py}): en las instancias 1 a 4, los bloques coinciden en 2,2 a 4,3\,\% (m\'aximo de una pareja, 25\,\%) y los elementos en 1,4 a 2,3\,\% (m\'aximo, 21\,\%). Esta medida no distingue el efecto del tope (sin \'el, la instancia~1 coincide en 3,3\,\% y 1,5\,\%): el tope y la recta aleatoria act\'uan sobre la forma (tramos planos de 72 a 8 bloques), no sobre una coincidencia ya baja.
+
+\begin{figure}[ht]
+\centering
+\scalebox{0.8}{\input{figuras/variedad_semillas.tex}}
+\caption{Alturas de los bloques de la instancia~1 ($\alpha=0{,}3$, $N=50$) con tres semillas.}
+\label{fig:var}
+\end{figure}
+
+\subsection{Instancias propias y comparaci\'on con el estado del arte}
+En \textit{extra1} ($150\ 0\ 124$) quedan entre 1,2 y 1,8 violaciones medias seg\'un $\alpha$; en \textit{extra2} ($150\ 0\ 148$), entre 37,0 y 43,2, frente a un m\'inimo de 24: M3 reduce el problema pero no lo elimina. Como la b\'usqueda no logra 0 violaciones con 10 columnas libres, el GRASP se repite con una menos, hasta lograr 0 violaciones o agotar las zonas, y se conserva el resultado con menos violaciones (a igualdad, el de la zona mayor); \textit{extra1} termina con 1 a 3 columnas libres y \textit{extra2} recorre todas las zonas (16~s y 49~s con $N=50$). \textit{extra3} ($120\ 40\ 50$) no tiene violaciones, pero el 42\,\% de sus bloques cae en un tercio del nivel. La comparaci\'on con la literatura es cualitativa: 50 iteraciones tardan en media entre 0,07~s y 0,29~s en las oficiales y de Pontes et al.~\cite{depontes2022} reportan cerca de 0,6~s por segmento de 100 columnas con PSO, de igual orden pero no comparable.
+
+\section{Conclusiones}\label{sec:concl}
+La generación de niveles de plataformas es relevante porque el diseño manual de contenido es costoso y los jugadores valoran la rejugabilidad~\cite{togelius2011}, y es difícil porque la validez de un nivel depende de la distancia y la altura entre elementos vecinos. Ninguna de las técnicas revisadas~\cite{depontes2022,green2020,smith2009,dahlskog2013} resuelve el objetivo de este proyecto, que fija las cantidades de plataformas, enemigos y obstáculos. Cada estrategia para la jugabilidad tiene ventajas y desventajas: la construcción la asegura a costa de la variedad~\cite{smith2009}, la penalización permite explorar más pero no garantiza niveles completables~\cite{dahlskog2013,depontes2022}, la simulación con un agente la verifica con un costo alto~\cite{green2020} y el aprendizaje automático solo la favorece estadísticamente~\cite{summerville2018}. Los niveles difieren en forma (columnas, escenas), estructura (lineal o ramificada) y mecánicas (saltos, enemigos, pinchos), y cada estrategia cubre solo parte de ellas.
+
+La propuesta combina GRASP~\cite{feo1995} con una representaci\'on secuencial por bloques: la completitud se verifica en $O(n)$ y se conserva durante la b\'usqueda, sin penalizaciones ni simulaci\'on. Sus aspectos m\'as importantes son el plan previo de obst\'aculos, la ventana de ritmo, el orden lexicogr\'afico entre violaciones y linealidad, y el tope sobre $D$ en las instancias \textit{min}. En todas las pruebas entrega un nivel completable y, en las oficiales, con las cantidades exactas.
+
+Los experimentos respaldan esa afirmaci\'on: en las 1530 ejecuciones, las seis oficiales tuvieron $0$ violaciones, con tiempos medios de 0,07 a 0,29~s ($N=50$). $\alpha$ casi no cambia $D$ pero uno alto alarga los tramos planos (de 6,4 a 12,6 bloques); M1 mejora la soluci\'on construida y M3 solo importa con violaciones (en $150\ 0\ 148$, de $110{,}9$ a $39{,}8$); y los topes fijan el compromiso entre linealidad y relieve (instancia~3: $28{,}5$ cambios con $D=6{,}79$ sin tope y $66{,}3$ con $D=5{,}0$; instancia~1: el mayor tramo plano baja de 72 a 8 bloques).
+
+Los resultados confirman algunos supuestos y contradicen otros. M2 se justific\'o en el Estado de Avance para corregir el espaciado, pero no mejora $D$ de forma consistente y su efecto sobre el criterio secundario depende de la instancia. Maximizar la linealidad con $D$ tiende a producir niveles planos, poco interesantes: sin tope, la instancia~1 queda con un tramo plano de 72 bloques, lo que motiv\'o el tope $D^\star_{\textit{max}}$ y el criterio de tramos planos. Tambi\'en se contradijo que maximizar $D$ baste para la baja linealidad, pues sin tope produce dos mesetas con pocos cambios de altura.
+
+Las limitaciones son tres. Las instancias propias \textit{extra1} y \textit{extra2} tienen una soluci\'on conocida con bloques seguros cada 6 columnas (0 y 24 violaciones, con la zona libre reducida), pero el algoritmo deja $1{,}2$ a $1{,}8$ y $37$ a $43$ en promedio, porque la construcci\'on no reserva esos bloques y M3 solo repara parcialmente. En \textit{extra3}, el 42\,\% de los bloques cae en un tercio. Y las ca\'idas largas se verifican solo entre bloques seguros consecutivos y con el alcance $M(\nabla)$ de la Secci\'on~\ref{sec:modelo}, sin simular un agente. Como trabajo futuro se propone reservar los bloques seguros seg\'un el alcance del salto, una linealidad que premie el relieve sin tope, niveles con varios caminos y la validaci\'on con un agente~\cite{green2020}.
+
+\section{Uso LLMs}\label{sec:llm}
+\begin{enumerate}
+\item \textbf{Herramientas utilizadas:} Claude (Anthropic), mediante claude.ai, la aplicación de escritorio (Claude Opus 5.5) y Claude Code (Claude Sonnet 5.5 y Claude Opus 5.5, incluidos agentes en paralelo); y NotebookLM y Gemini (Google), solo en la Entrega 1.
+\item \textbf{Prop\'osito de uso:} en la Entrega 1, planificaci\'on, b\'usqueda de fuentes y borradores del informe. En la Entrega 2, generaci\'on de casi todo el c\'odigo en C++, las instancias propias, los \textit{scripts} de experimentos y figuras y los borradores de las secciones de este informe.
+\item \textbf{Prompts relevantes:} en la Entrega 1, listas cerradas de art\'iculos con la instrucci\'on de no inventar referencias; en la Entrega 2, planificaci\'on por fases, revisiones seg\'un la r\'ubrica y la implementaci\'on de decisiones de dise\~no tomadas por el estudiante.
+\item \textbf{Nivel de edición:} el código C++ lo generó casi por completo Claude Code; el estudiante no lo modificó a mano, pero lo ejecutó, lo estudió y puede explicarlo. Los borradores de las secciones del informe los generó Claude (algunos por agentes en paralelo); el estudiante reescribió con sus palabras el Resumen y la mayor parte de la Introducción, y las demás secciones (Estado del arte, Modelo, Representación, Algoritmo, Experimentos, Resultados, Conclusiones y Retroalimentación) conservan el texto generado por Claude. Los textos de la Entrega 1 sobre el problema y las conclusiones los reescribió el estudiante.
+\item \textbf{Validación:} un verificador independiente en Python, que lee solo la grilla de las salidas, aprobó todas las corridas revisadas (48 de 48 con el modelo actual).
+\end{enumerate}
+
+\section{Retroalimentaci\'on -- Estado de avance}\label{sec:retro}
+\begin{description}\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}
+\item[Variedad y plataformas de descanso (observaciones 1 y 2, G4).] Las instancias \textit{max} daban un nivel plano; ahora la ventana de ritmo admite $\pm 1$ columna, la construcci\'on apunta a una recta de pendiente aleatoria y un tope $D^\star_{\textit{max}}=0{,}25$ prefiere tramos planos cortos: el mayor tramo plano baja de 72 bloques a 8 (E5).
+\item[G1, par\'abola de salto.] La trayectoria se adapta a la distancia y, si se aterriza m\'as abajo, contin\'ua descendiendo, de modo que $dx$ puede llegar a 9 (Secci\'on~\ref{sec:modelo}), lo que reemplaza el supuesto de que nunca hay un salto de 7. El ayudante confirm\'o esta interpretaci\'on.
+\item[G2, G3, G5, G6 y G7.] Los enemigos eran pisables y no hay plataformas inaccesibles. Las 16 filas son usables ($h\le 15$; con $h=15$ no cabe un elemento). No hay elementos en las primeras $X_0=10$ columnas, valor propio que se reduce de a una si no se logra 0 violaciones (R7). Las salidas se guardan por instancia y semilla.
+\end{description}
+
+\paragraph{Correcciones de la Entrega 1.} Las 21 observaciones del informe corregido (nota 87,59, devuelto en papel) se aplicaron en las Secciones 1 a 4 y 9.
+
+\bibliographystyle{plain}
+\bibliography{Referencias}
+
+\end{document}

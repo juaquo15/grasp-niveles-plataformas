@@ -1,0 +1,64 @@
+% Figura generada desde un caso real: extra1, semilla 3, N = 1, alfa = 0,3 (primer paso de M3).
+% Los arcos son esquemáticos (altura escalada); las celdas enmarcadas son las del elemento en i, j y k.
+\begin{tikzpicture}[x=1cm,y=1cm]
+\begin{scope}[xshift=0cm]
+\node[font=\scriptsize] at (2.20,3.55) {Antes (11 violaciones)};
+\fill[gray!70] (0.00,1.60) rectangle ++(0.38,0.38);
+\fill[gray!70] (0.40,1.60) rectangle ++(0.38,0.38);
+\fill[orange] (0.40,2.00) rectangle ++(0.38,0.38);
+\fill[gray!70] (0.80,1.60) rectangle ++(0.38,0.38);
+\fill[orange] (0.80,2.00) rectangle ++(0.38,0.38);
+\fill[gray!70] (1.20,2.00) rectangle ++(0.38,0.38);
+\fill[gray!70] (1.60,1.60) rectangle ++(0.38,0.38);
+\fill[orange] (1.60,2.00) rectangle ++(0.38,0.38);
+\fill[gray!70] (2.00,1.60) rectangle ++(0.38,0.38);
+\fill[orange] (2.00,2.00) rectangle ++(0.38,0.38);
+\fill[gray!70] (2.40,1.60) rectangle ++(0.38,0.38);
+\fill[orange] (2.40,2.00) rectangle ++(0.38,0.38);
+\fill[gray!70] (2.80,1.20) rectangle ++(0.38,0.38);
+\fill[orange] (2.80,1.60) rectangle ++(0.38,0.38);
+\fill[gray!70] (3.20,0.80) rectangle ++(0.38,0.38);
+\fill[gray!70] (3.60,0.40) rectangle ++(0.38,0.38);
+\fill[orange] (3.60,0.80) rectangle ++(0.38,0.38);
+\fill[gray!70] (4.00,0.00) rectangle ++(0.38,0.38);
+\draw[-{Stealth[length=3pt]},blue!70!black,thick] plot[domain=0:3,samples=14] ({(0+0.5+\x)*0.4},{5*0.4+0.55*(4-0.4444*(\x-3)^2)*0.4});
+\draw[-{Stealth[length=3pt]},blue!70!black,thick] plot[domain=0:5,samples=14] ({(3+0.5+\x)*0.4},{6*0.4+0.55*(4-0.4444*(\x-3)^2)*0.4});
+\draw[-{Stealth[length=3pt]},blue!70!black,thick] plot[domain=0:2,samples=14] ({(8+0.5+\x)*0.4},{3*0.4+0.55*(4-0.4444*(\x-3)^2)*0.4});
+\draw[black,thick,dash pattern=on 1.5pt off 1pt] (2.40,2.00) rectangle ++(0.38,0.38);
+\node[font=\scriptsize\bfseries,inner sep=1pt] at (2.59,2.57) {$i$};
+\draw[black,thick,dash pattern=on 1.5pt off 1pt] (1.20,2.40) rectangle ++(0.38,0.38);
+\node[font=\scriptsize\bfseries,inner sep=1pt] at (1.39,2.97) {$j$};
+\draw[black,thick,dash pattern=on 1.5pt off 1pt] (3.20,1.20) rectangle ++(0.38,0.38);
+\node[font=\scriptsize\bfseries,inner sep=1pt] at (3.39,1.77) {$k$};
+\end{scope}
+\begin{scope}[xshift=6.2cm]
+\node[font=\scriptsize] at (2.20,3.55) {Después (10 violaciones)};
+\fill[gray!70] (0.00,1.60) rectangle ++(0.38,0.38);
+\fill[gray!70] (0.40,1.60) rectangle ++(0.38,0.38);
+\fill[orange] (0.40,2.00) rectangle ++(0.38,0.38);
+\fill[gray!70] (0.80,1.60) rectangle ++(0.38,0.38);
+\fill[orange] (0.80,2.00) rectangle ++(0.38,0.38);
+\fill[gray!70] (1.20,2.00) rectangle ++(0.38,0.38);
+\fill[orange] (1.20,2.40) rectangle ++(0.38,0.38);
+\fill[gray!70] (1.60,1.60) rectangle ++(0.38,0.38);
+\fill[orange] (1.60,2.00) rectangle ++(0.38,0.38);
+\fill[gray!70] (2.00,1.60) rectangle ++(0.38,0.38);
+\fill[orange] (2.00,2.00) rectangle ++(0.38,0.38);
+\fill[gray!70] (2.40,1.60) rectangle ++(0.38,0.38);
+\fill[gray!70] (2.80,1.20) rectangle ++(0.38,0.38);
+\fill[orange] (2.80,1.60) rectangle ++(0.38,0.38);
+\fill[gray!70] (3.20,0.80) rectangle ++(0.38,0.38);
+\fill[orange] (3.20,1.20) rectangle ++(0.38,0.38);
+\fill[gray!70] (3.60,0.40) rectangle ++(0.38,0.38);
+\fill[orange] (3.60,0.80) rectangle ++(0.38,0.38);
+\fill[gray!70] (4.00,0.00) rectangle ++(0.38,0.38);
+\draw[-{Stealth[length=3pt]},blue!70!black,thick] plot[domain=0:6,samples=14] ({(0+0.5+\x)*0.4},{5*0.4+0.55*(4-0.4444*(\x-3)^2)*0.4});
+\draw[-{Stealth[length=3pt]},blue!70!black,thick] plot[domain=0:4,samples=14] ({(6+0.5+\x)*0.4},{5*0.4+0.55*(4-0.4444*(\x-3)^2)*0.4});
+\draw[black,thick,dash pattern=on 1.5pt off 1pt] (2.40,2.00) rectangle ++(0.38,0.38);
+\node[font=\scriptsize\bfseries,inner sep=1pt] at (2.59,2.57) {$i$};
+\draw[black,thick,dash pattern=on 1.5pt off 1pt] (1.20,2.40) rectangle ++(0.38,0.38);
+\node[font=\scriptsize\bfseries,inner sep=1pt] at (1.39,2.97) {$j$};
+\draw[black,thick,dash pattern=on 1.5pt off 1pt] (3.20,1.20) rectangle ++(0.38,0.38);
+\node[font=\scriptsize\bfseries,inner sep=1pt] at (3.39,1.77) {$k$};
+\end{scope}
+\end{tikzpicture}

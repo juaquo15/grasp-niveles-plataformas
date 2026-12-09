@@ -1,0 +1,24 @@
+% Escalera pareja vs. zigzag: misma variacion de alturas (suma |dh| = 7),
+% distinta linealidad D. Bloques en x = 0, 2, ..., 14.
+% Valores calculados con la misma formula de calcularLinealidad:
+%   escalera h = 0..7       -> recta h = 0.5 x,            D = 0
+%   zigzag   h = 0,1,0,1... -> recta h = 0.333 + 0.0238 x, D = 0.476
+\begin{tikzpicture}[x=0.28cm, y=0.32cm]
+  % (a) escalera
+  \begin{scope}
+    \foreach \i in {0,...,7} \fill[black!70] (2*\i, \i) rectangle (2*\i+1, \i+0.8);
+    % recta dibujada en el centro de cada bloque: (x + 0.5, h + 0.4)
+    \draw[thick, red] (-0.5, -0.1) -- (15.5, 7.9);
+    \node[align=center, font=\scriptsize] at (7.5, -1.6)
+      {(a) Escalera pareja\\$\sum|\Delta h| = 7$, \quad $D = 0$};
+  \end{scope}
+  % (b) zigzag
+  \begin{scope}[xshift=6.2cm]
+    \foreach \i in {0,...,7} {
+      \pgfmathtruncatemacro{\h}{mod(\i,2)}
+      \fill[black!70] (2*\i, \h) rectangle (2*\i+1, \h+0.8);
+    }
+    \draw[thick, red] (-0.5, 0.709) -- (15.5, 1.090);    \node[align=center, font=\scriptsize] at (7.5, -1.6)
+      {(b) Zigzag\\$\sum|\Delta h| = 7$, \quad $D \approx 0{,}48$};
+  \end{scope}
+\end{tikzpicture}

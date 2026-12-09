@@ -1,0 +1,544 @@
+\documentclass[aspectratio=169, 10pt]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\usepgfplotslibrary{statistics}
+\pgfplotsset{compat=1.17}
+\pgfplotsset{every axis/.append style={scaled y ticks=false, scaled x ticks=false,
+  yticklabel style={/pgf/number format/fixed, /pgf/number format/precision=3},
+  xticklabel style={/pgf/number format/fixed, /pgf/number format/precision=3}}}
+\usetikzlibrary{shapes.geometric,positioning,arrows.meta}
+
+\usetheme{Madrid}
+\setbeamertemplate{navigation symbols}{}
+
+\lstset{language=C++, basicstyle=\ttfamily\scriptsize, keywordstyle=\color{blue},
+        commentstyle=\color{gray}, columns=fullflexible, showstringspaces=false}
+
+\title[GRASP -- Niveles de Plataformas]{Generación de Niveles de Plataformas con GRASP}
+\subtitle{Presentación Final}
+\author[J. Veliz]{Joaquín Antonio Veliz Carmona}
+\institute[UTFSM]{INF295 Inteligencia Artificial -- Departamento de Informática, UTFSM}
+\date{1 de diciembre de 2026}
+
+\begin{document}
+% babel-spanish activa < y >, lo que rompe las flechas de TikZ
+\shorthandoff{<>}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% [t] 0:27
+\begin{frame}{En una lámina: qué se resuelve}
+  \begin{columns}[c]
+    \column{0.55\textwidth}
+    \begin{itemize}
+      \item Grilla de $150 \times 16$; salto de altura 4 y alcance 6~\cite{saavedra2026}.
+      \item Cada instancia fija $P$ plataformas, $E$ enemigos, $O$ obstáculos y si la linealidad se \textbf{maximiza} o \textbf{minimiza}.
+      \item Objetivo \textbf{lexicográfico}:
+        \begin{enumerate}
+          \item $f = \Delta_{plat} + \Delta_{enem} + \Delta_{obst} = 0$ y nivel completable;
+          \item después, la linealidad $D$~\cite{smith2010expressive}.
+        \end{enumerate}
+    \end{itemize}
+    \column{0.45\textwidth}
+    \centering
+    \resizebox{\linewidth}{!}{\input{figuras/escalera.tex}}\\[1mm]
+    \scriptsize $D$ = desviación media respecto de la recta de mínimos cuadrados.
+  \end{columns}
+  \vspace{3mm}
+  \centering
+  \includegraphics[width=\textwidth]{figuras/inst3.png}\\
+  \scriptsize Instancia 3 (\textit{min}): gris plataforma, rojo enemigo, naranja obstáculo, azul inicio, verde meta.
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\section{Propuesta}
+
+% [t] 0:48
+\begin{frame}[fragile]{Representación: variables}
+  \begin{columns}[c]
+    \column{0.40\textwidth}
+\begin{lstlisting}
+struct Bloque {
+  int x;     // columna 0..149
+  int h;     // altura 0..15
+  Elemento elem; // ninguno, enemigo
+};               // u obstaculo (h+1)
+vector<Bloque> bloques; // por x
+\end{lstlisting}
+    \small
+    \begin{itemize}
+      \item \textbf{A lo más un bloque por columna}; inicio en $x=0$, meta en $x=149$.
+      \item El recorrido pasa por \textbf{todos} los bloques \emph{seguros} en orden (supuesto conservador): se verifica en $O(n)$.
+      \item Cada nivel tiene una sola representación.
+    \end{itemize}
+    \column{0.60\textwidth}
+    \centering
+    \scalebox{0.9}{\input{figuras/repr_tikz.tex}}\\[1mm]
+    {\scriptsize\setlength{\tabcolsep}{2.5pt}
+    \begin{tabular}{r|ccccccccccc}
+      $x_i$ & 101 & 104 & 105 & 107 & 110 & 111 & 113 & 115 & 117 & 118 & 121 \\
+      $h_i$ & 0 & 4 & 5 & 8 & 12 & 13 & 11 & 9 & 11 & 13 & 6 \\
+      $e_i$ & -- & -- & O & E & E & O & -- & E & O & -- & -- \\
+    \end{tabular}}\\
+    \scriptsize Tramo real de la instancia 6.
+  \end{columns}
+\end{frame}
+
+% [t] 0:53
+\begin{frame}{Salto y restricciones}
+  \begin{columns}[c]
+    \column{0.45\textwidth}
+    \centering
+    \begin{tikzpicture}[scale=0.42]
+      % Mismo nivel (dx = 6) y caida de 4 (dx = 7): la parabola sigue bajando
+      \draw[step=1, gray!40, very thin] (0,-5) grid (9,5);
+      \fill[black!70] (0,-1) rectangle (1,0);
+      \fill[black!70] (6,-1) rectangle (7,0);
+      \fill[black!70] (7,-5) rectangle (8,-4);
+      \draw[thick, red, domain=0:6, samples=60] plot (\x+0.5, {4 - 4/9*(\x-3)^2});
+      \draw[thick, blue, dashed, domain=6:7.3, samples=30] plot (\x+0.5, {4 - 4/9*(\x-3)^2});
+      \node[right, font=\scriptsize] at (9,0) {$\nabla=0$: 6};
+      \node[right, font=\scriptsize] at (9,-4.5) {$\nabla=-4$: 7};
+    \end{tikzpicture}\\
+    \scriptsize
+    \begin{tabular}{lccccccc}
+      \toprule
+      $\nabla$ & $+4$ & $+3$ & $+2$ & $+1$ & $0..{-3}$ & $-4$ & $-15$ \\
+      $M(\nabla)$ & 3 & 4 & 5 & 5 & 6 & 7 & 9 \\
+      \bottomrule
+    \end{tabular}\\[1mm]
+    Parábola de altura 4 adaptada a cada salto (G1).
+    \column{0.55\textwidth}
+    \small
+    \begin{itemize}
+      \item[R1] $P$ plataformas exactas. \quad \textbf{R4} $E$ y $O$ exactos.
+      \item[R2] Inicio en $x=0$ y meta en $x=149$.
+      \item[R3] Seguros consecutivos unidos por un salto válido; el arco pasa \textbf{sobre} cada obstáculo.
+      \item[R5] Sin elementos en inicio ni meta.
+      \item[R6] Obstáculo \textbf{en el camino}: $h_k \ge \min(h_a, h_b)$.
+      \item[R7] Sin elementos en $x<10$ ni en $h=15$ (si no caben, la zona libre baja de a 1 columna).
+    \end{itemize}
+    \vspace{2mm}
+    \textbf{Manejo:} validez local en cada paso (\texttt{vecindadValida}); lo que no se logra se \textbf{cuenta como violación}.
+  \end{columns}
+\end{frame}
+
+% [t] 1:08  -- lamina clave para "como se relacionan los componentes"
+\begin{frame}{Cómo se relacionan los componentes}
+  \centering
+  \begin{tikzpicture}[node distance=0.5cm and 0.35cm, font=\scriptsize,
+    caja/.style={draw, rounded corners=2pt, align=center, minimum height=1.25cm, text width=2.15cm, fill=blue!6},
+    por/.style={font=\scriptsize, text width=2.25cm, align=center, text=black!70},
+    flecha/.style={-{Stealth[length=4pt]}, thick}]
+    \node[caja] (plan) {\textbf{1. Plan de obstáculos}\\qué bloques llevan obstáculo};
+    \node[caja, right=of plan] (cons) {\textbf{2. Bloques}\\RCL con $\alpha$, ventana de ritmo};
+    \node[caja, right=of cons] (elem) {\textbf{3. Enemigos}\\y obstáculos que faltan};
+    \node[caja, right=of elem] (bl) {\textbf{4. Búsqueda local}\\M3 si faltan; M1, M2};
+    \node[caja, right=of bl] (cmp) {\textbf{5. \texttt{mejorQue}}\\guarda la mejor};
+    \node[por, below=0.12cm of plan] {reparte los peligros a lo largo del nivel};
+    \node[por, below=0.12cm of cons] {solo candidatos válidos; si se agotan, respaldo y reintento};
+    \node[por, below=0.12cm of elem] {los separa entre sí};
+    \node[por, below=0.12cm of bl] {mejora sin romper saltos};
+    \node[por, below=0.12cm of cmp] {violaciones, luego $D$ con tope};
+    \draw[flecha] (plan) -- (cons);
+    \draw[flecha] (cons) -- (elem);
+    \draw[flecha] (elem) -- (bl);
+    \draw[flecha] (bl) -- (cmp);
+    \draw[flecha] (cmp.north) -- ++(0,0.55) -| node[pos=0.25, above, font=\scriptsize] {$N$ iteraciones (diversificación)} (plan.north);
+    \draw[decorate, decoration={brace, amplitude=5pt, mirror}] ([yshift=-1.5cm]plan.south west) -- node[below=5pt, font=\scriptsize] {construcción greedy aleatorizada} ([yshift=-1.5cm]elem.south east);
+    \draw[decorate, decoration={brace, amplitude=5pt, mirror}] ([yshift=-1.5cm]bl.south west) -- node[below=5pt, font=\scriptsize] {intensificación} ([yshift=-1.5cm]bl.south east);
+  \end{tikzpicture}
+  \vspace{2mm}
+  \begin{itemize}
+    \small
+    \item GRASP~\cite{feo1995}: construcción con lista restringida de candidatos (RCL) + búsqueda local, repetidas $N$ veces.
+    \item Si queda alguna violación, se repite con una zona libre inicial más chica (10 $\rightarrow$ 0 columnas); entre zonas gana la de menos violaciones y, a igualdad, la más grande.
+  \end{itemize}
+\end{frame}
+
+% [t] 1:31
+\begin{frame}[fragile]{Construcción greedy aleatorizada}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \small
+    \textbf{Candidatos} $(x,h)$ para el bloque $k$:
+    \begin{itemize}
+      \item seguro: \texttt{saltoValido} desde el último seguro; obstáculo: chequeo provisional del arco;
+      \item \textbf{ventana de ritmo} (preferencia, se relaja): $\lfloor R/q\rfloor-\delta \le dx \le \lceil R/q\rceil+\delta$; $\delta=1$ en \textit{max}, $0$ en \textit{min};
+      \item presupuesto horizontal: con los seguros que quedan, $6$ columnas por salto deben alcanzar $x=149$ (filtro, no garantía).
+    \end{itemize}
+    \textbf{Costo greedy:}
+    \begin{itemize}
+      \item \textit{max}: distancia a una \textbf{recta objetivo aleatoria} $\Rightarrow$ niveles distintos entre semillas;
+      \item \textit{min}: $-|dy|$, prefiere cambios de altura.
+    \end{itemize}
+    \column{0.5\textwidth}
+    \textbf{RCL:} candidatos con $c \le c_{min} + \alpha\,(c_{max}-c_{min})$; se elige uno al azar.\\[3mm]
+    \centering
+    \begin{tikzpicture}[x=0.68cm, y=0.7cm, font=\footnotesize]
+      \draw[->] (0,0) -- (7.4,0) node[right] {costo};
+      \foreach \c in {0.4,1.1,1.6,2.9,4.2,5.0,6.6} \fill (\c,0) circle (2.5pt);
+      \fill[green!50!black, opacity=0.25] (0.2,-0.4) rectangle (2.26,0.4);
+      \draw[dashed] (2.26,-0.6) -- (2.26,0.6);
+      \node[below, font=\scriptsize] at (2.26,-0.55) {umbral};
+      \node[below] at (0.4,-0.3) {$c_{min}$};
+      \node[below] at (6.6,-0.3) {$c_{max}$};
+      \node[above] at (1.2,0.5) {RCL ($\alpha = 0{,}3$)};
+    \end{tikzpicture}\\
+    \scriptsize $c_{min}=0{,}4$, $c_{max}=6{,}6$: umbral $=0{,}4+0{,}3\cdot 6{,}2=2{,}26$.
+  \end{columns}
+\end{frame}
+
+% [t] 0:39
+\begin{frame}{Función de evaluación: orden lexicográfico}
+  \begin{enumerate}
+    \item \textbf{Menos violaciones} $V$ ($f$ del enunciado + restricciones incumplidas). Sin pesos de penalización.
+    \item Con igual $V$:
+  \end{enumerate}
+  \vspace{2mm}
+  \centering
+  \begin{tabular}{p{0.14\textwidth}p{0.38\textwidth}p{0.36\textwidth}}
+    \toprule
+     & \textbf{Criterio} & \textbf{Para qué} \\
+    \midrule
+    \textit{max} & menor $\max(D,\,0{,}25)$; desempate: menor $Q=\sum_j \ell_j^2$ (suma de cuadrados de los largos de los tramos planos: castiga los largos) & sin tope se observaron niveles casi \textbf{planos} y parecidos entre semillas \\
+    \textit{min} & mayor $\min(D,\,5{,}0)$; desempate: más cambios de altura & sin tope se observaron perfiles de \textbf{mesetas} con pocos cambios \\
+    \bottomrule
+  \end{tabular}
+  \vspace{3mm}
+  \begin{itemize}
+    \item Los topes son una \textbf{decisión de diseño}: un compromiso entre linealidad y relieve elegido mirando E4 y E5, no un óptimo demostrado.
+  \end{itemize}
+\end{frame}
+
+% [t] 0:39
+\begin{frame}{Movimientos de la búsqueda local (primera mejora)}
+  \small
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.2\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}>{\raggedright\arraybackslash}p{0.36\textwidth}}
+    \toprule
+    Movimiento & Qué hace & Para qué \\
+    \midrule
+    \textbf{M1} cambiar altura & $h_i \rightarrow h' \in 0..15$ & acerca o aleja el bloque de la recta: mueve $D$ directamente \\
+    \textbf{M2} desplazar en $x$ & $x_i \rightarrow x'$ entre sus vecinos & cambia la recta y el espaciado; en la práctica, efecto mixto (E3) \\
+    \textbf{M3} reubicar y colocar & mueve un elemento y coloca un obstáculo que faltaba & \textbf{reparar}: solo actúa si hay violaciones \\
+    \bottomrule
+  \end{tabular}
+  \vspace{2mm}
+
+  \centering
+  \resizebox{0.55\linewidth}{!}{\input{figuras/fig_alg_m3.tex}}\\
+  \scriptsize M3 en \textit{extra1}: el elemento de $i$ pasa a $j$ y cabe un obstáculo nuevo en $k$ (11 $\rightarrow$ 10 violaciones).
+\end{frame}
+
+% [t] 0:33
+\begin{frame}{Correcciones del Estado de Avance}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \scriptsize
+    \begin{tabular}{>{\raggedright\arraybackslash}p{0.38\textwidth}>{\raggedright\arraybackslash}p{0.52\textwidth}}
+      \toprule
+      Observación & Cambio \\
+      \midrule
+      Niveles variados (1, G4) & recta objetivo aleatoria, ritmo $\pm1$ en \textit{max} \\
+      Descansos más cortos (2) & tope 0,25 y desempate por $Q$ \\
+      Parábola variable (G1) & arco adaptado, caídas hasta 9 \\
+      Usar 16 filas (G5) & $h \in 0..15$ \\
+      Inicio libre (G6) & sin elementos en $x<10$ (R7) \\
+      Salidas (G7) & \texttt{<inst>\_semilla<s>.txt} \\
+      Enemigos, accesibilidad (G2, G3) & ya se cumplían; declarados \\
+      \bottomrule
+    \end{tabular}
+    \column{0.52\textwidth}
+    \centering
+    \small \textbf{Sin tope}: tramo plano máximo de 60 bloques\\
+    \includegraphics[width=\linewidth]{figuras/inst1_sintope_zoom.png}\\[2mm]
+    \textbf{Con tope 0,25}: tramo plano máximo de 11\\
+    \includegraphics[width=\linewidth]{figuras/inst1_zoom.png}\\[1mm]
+    \scriptsize Instancia 1, primeras 75 columnas ($\alpha=0{,}3$, semilla 1). Mismo código final; solo cambia el tope.
+  \end{columns}
+\end{frame}
+
+% [t] 1:08
+\begin{frame}[fragile]{Código de las correcciones principales}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \small \textbf{G1: arco adaptado} (\texttt{solucion.cpp})
+\begin{lstlisting}
+double alturaArco(int dx, int dy, double d) {
+  double r = sqrt(1.0 - dy / 4.0);
+  double c = dx / (1.0 + r);   // vertice
+  return 4 - 4 * (d - c) * (d - c) / (c * c);
+}
+int maxDx(int dy) {            // M(dy)
+  if (dy > 4) return 0;        // imposible
+  return floor(3 * (1 + sqrt(1 - dy / 4.0)));
+}
+\end{lstlisting}
+    \small \textbf{G5/G6: dónde puede ir un elemento}
+\begin{lstlisting}
+bool admiteElemento(const Bloque& b) {
+  return b.h <= 14 && b.x >= inicioLibreActual;
+}
+\end{lstlisting}
+    \column{0.5\textwidth}
+    \small \textbf{Aspectos 1 y 2: comparador} (\texttt{mejorQue})
+\begin{lstlisting}
+if (a.violaciones != b.violaciones)
+  return a.violaciones < b.violaciones;
+if (maximizar) {      // instancias max
+  double da = max(a.D, 0.25), db = max(b.D, 0.25);
+  if (abs(da - db) > EPS) return da < db;
+  return a.Q < b.Q;   // tramos planos cortos
+}
+double da = min(a.D, 5.0), db = min(b.D, 5.0);
+if (abs(da - db) > EPS) return da > db;
+return a.cambios > b.cambios;
+\end{lstlisting}
+    \scriptsize Simplificado: en el código, 4, 6, 14, 0,25 y 5,0 son constantes con nombre (\texttt{SALTO\_ALTO}, \texttt{H\_ELEM}, \texttt{D\_TOPE\_MAX}...) y $Q$ se llama \texttt{descanso}.
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\section{Experimentos}
+
+% [t] 1:01
+\begin{frame}{Diseño experimental}
+  \footnotesize
+  \centering
+  \begin{tabular}{l>{\raggedright\arraybackslash}p{0.33\textwidth}>{\raggedright\arraybackslash}p{0.5\textwidth}}
+    \toprule
+    & Pregunta & Por qué \\
+    \midrule
+    E1 & ¿Cómo afecta $\alpha$? & es el parámetro propio de GRASP: regula greedy vs.\ azar \\
+    E2 & ¿Cuánto mejora con más $N$? & medir cuándo deja de compensar el tiempo extra \\
+    E3 & ¿Cuánto aporta cada movimiento? & ver si M2 y M3 se justifican además de M1 \\
+    E4 & ¿Qué tope de $D$ en \textit{min}? & los topes son decisiones propias: \\
+    E5 & ¿Qué tope de $D$ en \textit{max}? & hay que respaldarlos con datos \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{3mm}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \footnotesize
+    \textbf{Instancias}
+    \begin{itemize}
+      \item 6 oficiales.
+      \item \texttt{extra1} (150 0 124) y \texttt{extra2} (150 0 148, sin solución exacta): llevan al límite los obstáculos.
+      \item \texttt{extra3} (120 40 50): muchos elementos y menos plataformas.
+      \item E5: \texttt{extra4..6} (\textit{max}), para tener 6 instancias (mismo código).
+    \end{itemize}
+    \column{0.5\textwidth}
+    \footnotesize
+    \textbf{Método}
+    \begin{itemize}
+      \item Base: $\alpha=0{,}3$, $N=50$, M1+M2+M3; se varía \textbf{un factor a la vez} para aislar su efecto.
+      \item \textbf{10 semillas} por configuración: GRASP es aleatorio.
+      \item Indicadores: violaciones, $D$, cambios de altura, tramo plano máximo, tiempo.
+      \item 1530 + 240 corridas; Ryzen 3 4300U, \texttt{g++ -O2}, 3 en paralelo.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+% [t] 0:19
+\begin{frame}{Instancias oficiales}
+  \centering
+  \small
+  \begin{tabular}{lcrrrr}
+    \toprule
+    Instancia & Linealidad & $D$ & Cambios & Viol. & Tiempo [s] \\
+    \midrule
+    inst1 & max & 0,247 $\pm$ 0,003 & 25,3 $\pm$ 4,7 & 0 & 0,12 \\
+    inst2 & max & 0,249 $\pm$ 0,001 & 15,9 $\pm$ 2,2 & 0 & 0,07 \\
+    inst3 & min & 5,006 $\pm$ 0,004 & 66,3 $\pm$ 1,6 & 0 & 0,16 \\
+    inst4 & min & 5,003 $\pm$ 0,002 & 90,3 $\pm$ 1,7 & 0 & 0,29 \\
+    inst5 & min & 5,012 $\pm$ 0,012 & 43,7 $\pm$ 3,5 & 0 & 0,09 \\
+    inst6 & min & 5,005 $\pm$ 0,003 & 64,0 $\pm$ 2,9 & 0 & 0,19 \\
+    \bottomrule
+  \end{tabular}\\[1mm]
+  \scriptsize Configuración base, media $\pm$ desviación de 10 semillas.\\[3mm]
+  \normalsize
+  \begin{itemize}
+    \item \textbf{0 violaciones en las 1020 corridas} sobre las oficiales; ninguna pasa de 1,2~s (en la base, las densas \texttt{extra1}/\texttt{extra2} tardan 16 y 49~s de media, porque repiten por zonas).
+    \item En esta configuración el comparador se satura ($D \le 0{,}25$ en \textit{max}, $D \ge 5$ en \textit{min}): lo que diferencia los niveles es el criterio secundario ($Q$ o cambios).
+  \end{itemize}
+\end{frame}
+
+% [t] 0:33
+\begin{frame}{E1 y E2: parámetros $\alpha$ y $N$}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \centering
+    \input{figuras/cajas_alfa_inst1.tex}\\
+    \scriptsize E1: $D$ según $\alpha$, instancia 1 (10 semillas)
+    \column{0.5\textwidth}
+    \centering
+    \input{figuras/iteraciones_min.tex}\\
+    \scriptsize E2: cambios de altura según $N$ (instancias \textit{min})
+  \end{columns}
+  \vspace{2mm}
+  \begin{itemize}
+    \small
+    \item \textbf{$\alpha$}: casi no cambia $D$ (en el tope), pero uno alto alarga los tramos planos (inst1: tramo máximo medio 6,4 con $\alpha=0{,}1$ y 12,6 con $\alpha=1$) y tarda más. $\alpha=0{,}3$ es un valor de referencia intermedio, no un óptimo demostrado.
+    \item \textbf{$N$}: $D$ ya está en el tope con $N=10$; de $N=10$ a 200 suben los cambios (inst3: 63,8 $\rightarrow$ 67,9) y el tiempo (inst3: 0,03 $\rightarrow$ 0,66~s). Medido en las 9 instancias.
+  \end{itemize}
+\end{frame}
+
+% [t] 0:32
+\begin{frame}{E3: aporte de cada movimiento}
+  \centering
+  \scriptsize
+  \begin{tabular}{lrrrrrrrr}
+    \toprule
+    Instancia & \multicolumn{2}{c}{Sin b.\,local} & \multicolumn{2}{c}{M1} & \multicolumn{2}{c}{M1+M2} & \multicolumn{2}{c}{M1+M2+M3} \\
+     & $D$ & viol. & $D$ & viol. & $D$ & viol. & $D$ & viol. \\
+    \midrule
+    inst1 (max) & 0,49 & 0 & \textbf{0,25} & 0 & 0,25 & 0 & 0,25 & 0 \\
+    inst3 (min) & 2,68 & 0 & \textbf{5,01} & 0 & 5,01 & 0 & 5,01 & 0 \\
+    inst6 (min) & 2,44 & 0 & \textbf{5,01} & 0 & 5,01 & 0 & 5,00 & 0 \\
+    extra1 (max) & 0,39 & 5,2 & 0,25 & 5,1 & 0,25 & 5,1 & 0,25 & \textbf{1,7} \\
+    extra2 (min) & 2,19 & 112,2 & 5,00 & 110,9 & 5,00 & 110,9 & 5,00 & \textbf{39,8} \\
+    extra3 (min) & 2,35 & 0 & 5,00 & 0 & 5,00 & 0 & 5,00 & 0 \\
+    \bottomrule
+  \end{tabular}\\[1mm]
+  Media de 10 semillas.\\[3mm]
+  \normalsize
+  \begin{itemize}
+    \item \textbf{M1} hace el trabajo de optimizar $D$: lleva la construcción hasta el tope.
+    \item \textbf{M2} no mejora $D$ (diferencia pareada $\approx 0$); en el desempate, efecto mixto: en inst1 baja $Q$ de 398 a 336 (tramo máximo 10,2 $\rightarrow$ 8,1) y en inst3 bajan los cambios (67,8 $\rightarrow$ 66,3).
+    \item \textbf{M3} solo importa con violaciones: \texttt{extra2} baja de 110,9 a 39,8. No es un efecto aislado: con M3 también cambian las zonas libres recorridas y el tiempo (6,9 $\rightarrow$ 49~s).
+  \end{itemize}
+\end{frame}
+
+% [t] 0:35
+\begin{frame}{E4 y E5: topes de la linealidad}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \centering
+    \input{figuras/tope6.tex}\\
+    \scriptsize \textbf{E4} (\textit{min}): cada curva, de izquierda a derecha, tope 3,5 / 4,5 / 5,0 / 5,5 / sin tope. 6 instancias evaluadas; \texttt{extra2} no se grafica (36--51 violaciones).
+    \column{0.5\textwidth}
+    \centering
+    \scriptsize \textbf{E5} (\textit{max}, 6 instancias, 10 semillas): tramo plano máximo medio\\[1mm]
+    \input{figuras/tabla_e5.tex}\\[1mm]
+    \texttt{extra1} tiene violaciones: 1,4 / 1,7 / 3,5 / 3,5 (con topes mayores la heurística dejó más obstáculos sin ubicar); el resto, 0.
+  \end{columns}
+  \vspace{2mm}
+  \begin{itemize}
+    \small
+    \item \textit{min}: sin tope, $D$ es mayor pero con pocos cambios (inst3: 28,5); con 5,0 sube a 66,3.
+    \item \textit{max}: sin tope el nivel es casi plano (tramo máximo medio de 47 a 115 bloques); con 1,0, tramos de 1 a 2 (zigzag); 0,25 queda en medio. Los topes son un compromiso elegido, no un óptimo.
+  \end{itemize}
+\end{frame}
+
+% [t] 0:40
+\begin{frame}{Comparación con el estado del arte}
+  \footnotesize
+  \centering
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}}
+    \toprule
+    Trabajo & Cómo busca jugabilidad & Limitación \\
+    \midrule
+    Smith et al.~\cite{smith2009} (ritmos) & por construcción & solo correr y saltar \\
+    Dahlskog y Togelius~\cite{dahlskog2013} & penalización en el \textit{fitness} & sin garantía \\
+    de Pontes et al.~\cite{depontes2022} (PSO) & penalización & sin cantidades exactas \\
+    Green et al.~\cite{green2020} (escenas) & un agente juega el nivel & simular cada nivel \\
+    Summerville et al.~\cite{summerville2018} (PCGML) & aprendida de datos (+ verificador en híbridos) & sin verificador, sin garantía \\
+    \midrule
+    \textbf{GRASP} & \textbf{validez en cada paso; si se agotan los reintentos, violación} & \textbf{muchos obstáculos} \\
+    \bottomrule
+  \end{tabular}
+  \vspace{4mm}
+  \normalsize
+  \begin{itemize}
+    \item Ningún trabajo fija $P$, $E$ y $O$ exactos: no hay benchmark común ni se puede afirmar superioridad.
+  \end{itemize}
+\end{frame}
+
+% [t] 0:44
+\begin{frame}{Estado del arte: resultados publicados y propios}
+  \footnotesize
+  \centering
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.2\textwidth}>{\raggedright\arraybackslash}p{0.3\textwidth}>{\raggedright\arraybackslash}p{0.4\textwidth}}
+    \toprule
+    Trabajo & Protocolo & Resultado reportado \\
+    \midrule
+    Smith y Whitehead~\cite{smith2010expressive} & linealidad de 10\,000 niveles sin filtrar & sesgo a niveles lineales; rara vez sobre 0,7 (escala propia) \\
+    Green et al.~\cite{green2020} & agente A*, 20 partidas por nivel & 87--100\,\% de victorias (originales: 52\,\%) \\
+    de Pontes et al.~\cite{depontes2022} & pruebas del PSO & no observaron mapas injugables; $\approx$0,6~s en un caso \\
+    \midrule
+    \textbf{GRASP}, todas las config. & 1020 corridas oficiales, evaluador propio & \textbf{0 violaciones en 1020} \\
+    \textbf{GRASP}, base & 60 corridas ($\alpha=0{,}3$, $N=50$) & 0,07--0,29~s medios; $D/15$: \textit{max} 0,016--0,017, \textit{min} 0,333--0,336 \\
+    \bottomrule
+  \end{tabular}
+  \vspace{4mm}
+  \normalsize
+  \begin{itemize}
+    \item Cada uno mide otra cosa: \textbf{no hay ranking}; lo comparable es el mecanismo.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\section{Conclusiones}
+
+% [t] 0:18
+\begin{frame}{Aportes de la implementación}
+  \begin{itemize}
+    \item Representación por bloques con verificación de completabilidad en $O(n)$ y \textbf{validación local} de cada movimiento.
+    \item Movimientos que solo aceptan cambios que mantienen los saltos válidos: \textbf{sin penalizaciones ni simulación}.
+    \item \textbf{Plan de obstáculos} y \textbf{ventana de ritmo}: guían el reparto de obstáculos y columnas; con el constructor completo, las oficiales quedaron con 0 violaciones (no se aisló su aporte).
+    \item Topes sobre $D$ + criterio secundario: controlan la forma del nivel (relieve en \textit{min}, tramos cortos en \textit{max}).
+    \item M3 como movimiento compuesto de reparación.
+  \end{itemize}
+\end{frame}
+
+% [t] 0:53
+\begin{frame}{Conclusiones}
+  \begin{columns}[T]
+    \column{0.33\textwidth}
+    \textbf{1. Dificultad}
+    \small
+    \begin{itemize}
+      \item Muchos obstáculos: hacen falta $\ge 26$ bloques seguros (cota del arco, incluso con caídas), o sea $P-O \ge 26$.
+      \item La linealidad no está definida: la métrica y el tope cambian qué nivel gana.
+    \end{itemize}
+    \column{0.33\textwidth}
+    \textbf{2. GRASP aquí}
+    \small
+    \begin{itemize}
+      \item \textbf{Bien}: oficiales con 0 violaciones en 1020 corridas y niveles distintos entre semillas.
+      \item \textbf{Mal}: con muchos obstáculos (\texttt{extra2}: 37,0--43,2 violaciones medias; mínimo 24); la construcción no reserva los seguros, una limitación compatible con ese déficit.
+    \end{itemize}
+    \column{0.33\textwidth}
+    \textbf{3. Trabajo futuro}
+    \small
+    \begin{itemize}
+      \item Reservar un bloque seguro cada 6 columnas.
+      \item Linealidad que premie el relieve sin tope; varios caminos; validar con un agente~\cite{green2020}.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Referencias}
+  \scriptsize
+  \begin{thebibliography}{9}
+    \bibitem{dahlskog2013} S. Dahlskog y J. Togelius. Patterns as objectives for level generation. En \emph{Proceedings of the Second Workshop on Design Patterns in Games (DPG), FDG}, 2013.
+    \bibitem{depontes2022} R.~G. de Pontes, H.~M. Gomes e I.~S.~R. Seabra. Particle swarm optimization for procedural content generation in an endless platform game. \emph{Entertainment Computing}, 43:100496, 2022.
+    \bibitem{feo1995} T.~A. Feo y M.~G.~C. Resende. Greedy randomized adaptive search procedures. \emph{Journal of Global Optimization}, 6(2):109--133, 1995.
+    \bibitem{green2020} M.~C. Green, L. Mugrai, A. Khalifa y J. Togelius. Mario level generation from mechanics using scene stitching. En \emph{2020 IEEE Conference on Games (CoG)}, IEEE, pp.~49--56, 2020.
+    \bibitem{saavedra2026} C. Saavedra. Problema de Generación de Niveles de Plataformas. Presentación del proyecto, Inteligencia Artificial, Departamento de Informática, UTFSM, 2026.
+    \bibitem{smith2009} G. Smith, M. Treanor, J. Whitehead y M. Mateas. Rhythm-based level generation for 2D platformers. En \emph{Proceedings of the 4th International Conference on Foundations of Digital Games}, ACM, pp.~175--182, 2009.
+    \bibitem{smith2010expressive} G. Smith y J. Whitehead. Analyzing the expressive range of a level generator. En \emph{Proceedings of the 2010 Workshop on Procedural Content Generation in Games (PCGames '10)}, ACM, pp.~1--7, 2010.
+    \bibitem{summerville2018} A. Summerville, S. Snodgrass, M. Guzdial, C. Holmgård, A.~K. Hoover, A. Isaksen, A. Nealen y J. Togelius. Procedural content generation via machine learning (PCGML). \emph{IEEE Transactions on Games}, 10(3):257--270, 2018.
+  \end{thebibliography}
+\end{frame}
+
+\end{document}

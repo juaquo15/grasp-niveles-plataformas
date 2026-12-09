@@ -1,0 +1,37 @@
+% Solo el tikzpicture de informe/figuras/fig_representacion.tex
+\begin{tikzpicture}[x=0.34cm,y=0.34cm,font=\scriptsize]
+\draw[gray!35,very thin] (0,0) grid (21,15);
+\node[left] at (0,0.5) {0};
+\node[left] at (0,4.5) {4};
+\node[left] at (0,8.5) {8};
+\node[left] at (0,12.5) {12};
+\fill[gray!75] (0,0) rectangle (1,1);
+\node[below] at (0.5,0) {\scriptsize 101};
+\fill[gray!75] (3,4) rectangle (4,5);
+\node[below] at (3.5,0) {\scriptsize 104};
+\fill[gray!75] (4,5) rectangle (5,6);
+\fill[orange!90] (4,6) rectangle (5,7);
+\fill[gray!75] (6,8) rectangle (7,9);
+\fill[red!70] (6,9) rectangle (7,10);
+\node[below] at (6.5,0) {\scriptsize 107};
+\fill[gray!75] (9,12) rectangle (10,13);
+\fill[red!70] (9,13) rectangle (10,14);
+\node[below] at (9.5,0) {\scriptsize 110};
+\fill[gray!75] (10,13) rectangle (11,14);
+\fill[orange!90] (10,14) rectangle (11,15);
+\fill[gray!75] (12,11) rectangle (13,12);
+\node[below] at (12.5,0) {\scriptsize 113};
+\fill[gray!75] (14,9) rectangle (15,10);
+\fill[red!70] (14,10) rectangle (15,11);
+\node[below] at (14.5,0) {\scriptsize 115};
+\fill[gray!75] (16,11) rectangle (17,12);
+\fill[orange!90] (16,12) rectangle (17,13);
+\node[below] at (16.5,0) {\scriptsize 117};
+\fill[gray!75] (17,13) rectangle (18,14);
+\fill[gray!75] (20,6) rectangle (21,7);
+\node[below] at (20.5,0) {\scriptsize 121};
+\draw[blue!80!black,thick,->] plot[domain=0:3,samples=25] ({3.5+\x},{4+1+4-(4/9)*(\x-3)^2});
+\draw[blue!80!black,thick,->] plot[domain=0:3,samples=25] ({14.5+\x},{9+1+4-(4/9)*(\x-3)^2});
+\node[left,rotate=90] at (-1.3,7.5) {altura $h$};
+\node[below] at (10.500000,-1.0) {columna $x$};
+\end{tikzpicture}

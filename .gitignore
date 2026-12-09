@@ -1,0 +1,22 @@
+# Compilación C++
+grasp-plataformas/grasp
+grasp-plataformas/src/*.o
+grasp-plataformas/src/*.d
+
+# Salidas que genera el programa (se regeneran con make run)
+grasp-plataformas/salidas/*
+!grasp-plataformas/salidas/.gitkeep
+
+# Auxiliares de LaTeX
+*.aux
+*.log
+*.bbl
+*.blg
+*.dvi
+*.out
+*.toc
+*.nav
+*.snm
+*.vrb
+*.ps
+*.zip

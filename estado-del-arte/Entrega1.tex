@@ -1,0 +1,224 @@
+\documentclass[letter, 10pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage[dvips]{graphicx}
+\usepackage{url}
+\usepackage{array}
+\usepackage[top=3cm,bottom=3cm,left=3.5cm,right=3.5cm,footskip=1.5cm,headheight=1.5cm,headsep=.5cm,textheight=3cm]{geometry}
+
+
+
+\begin{document}
+\title{Inteligencia Artificial \\ \begin{Large}Estado del Arte: Problema de Generación de Niveles de Plataformas\end{Large}}
+\author{Joaquín Antonio Veliz Carmona}
+\date{\today}
+\maketitle
+
+
+%--------------------No borrar esta secci\'on--------------------------------%
+\section*{Evaluaci\'on}
+
+\begin{tabular}{ll}
+Resumen (5\%): & \underline{\hspace{2cm}} \\
+Introducci\'on (5\%):  & \underline{\hspace{2cm}} \\
+Definici\'on del Problema (10\%):  & \underline{\hspace{2cm}} \\
+Estado del Arte (40\%):  & \underline{\hspace{2cm}} \\
+Modelo Matem\'atico (20\%): &  \underline{\hspace{2cm}}\\
+Conclusiones (15\%): &  \underline{\hspace{2cm}}\\
+Bibliograf\'ia (5\%): & \underline{\hspace{2cm}}\\
+ &  \\
+\textbf{Nota Final (100\%)}:   & \underline{\hspace{2cm}}
+\end{tabular}
+%---------------------------------------------------------------------------%
+\vspace{2cm}
+
+
+\begin{abstract}
+El problema de generación de niveles de plataformas consiste en construir de forma automática un nivel bidimensional que pueda completarse de principio a fin y que contenga la cantidad de plataformas, enemigos y obstáculos solicitada. Este informe revisa el estado del arte del problema dentro de la generación procedural de contenido: su origen, los enfoques constructivos, basados en búsqueda y basados en aprendizaje automático, las representaciones de nivel empleadas y la forma en que cada enfoque trata la jugabilidad. A partir de esta revisión se propone un modelo matemático que representa el nivel como una secuencia de columnas, lo que permite verificar la completitud mediante restricciones locales entre plataformas consecutivas. El modelo servirá de base para la implementación en las siguientes entregas.
+\end{abstract}
+
+\section{Introducci\'on}
+La generación procedural de contenido (PCG) busca crear contenido de videojuegos mediante algoritmos, en lugar de diseñarlo completamente a mano. Su interés ha crecido junto con la industria, ya que el diseño manual es costoso y los jugadores valoran la rejugabilidad, especialmente en géneros como el \textit{roguelike}, donde cada partida debe ofrecer un escenario distinto~\cite{saavedra2026,togelius2011}.
+
+Dentro de la PCG, los juegos de plataformas presentan una dificultad particular: la validez de un nivel depende de la distancia y la altura entre elementos vecinos, por lo que un cambio pequeño puede volverlo imposible de completar. El problema abordado en este proyecto consiste en generar niveles de plataformas al estilo de \textit{Super Mario Bros.} que sean completables, que ubiquen correctamente plataformas, enemigos y obstáculos, y cuya cantidad de elementos se aproxime a la solicitada~\cite{saavedra2026}.
+
+El propósito de este documento es revisar el estado del arte del problema y formular un modelo matemático que oriente el trabajo posterior. La Sección~\ref{sec:def} define el problema, sus restricciones y variantes. La Sección~\ref{sec:eda} revisa su origen, los métodos utilizados, las representaciones, una síntesis comparativa y la tendencia actual. La Sección~\ref{sec:modelo} presenta el modelo matemático propuesto y su espacio de búsqueda, la Sección~\ref{sec:concl} expone las conclusiones y la Sección~\ref{sec:llm} declara el uso de herramientas de IA.
+
+\section{Definici\'on del Problema}\label{sec:def}
+El problema consiste en generar de manera automática un nivel de un juego de plataformas 2D de desplazamiento lateral (\textit{side-scrolling}), a partir de un número deseado de elementos: plataformas, enemigos y obstáculos. El jugador debe poder completar el nivel recorriéndolo de izquierda a derecha, corriendo y saltando para superar enemigos y abismos. El objetivo es generar un nivel cuya cantidad de elementos sea lo más cercana posible a la solicitada y que sea completable, es decir, que no existan saltos imposibles~\cite{saavedra2026}.
+
+Las variables del problema corresponden principalmente a la posición, la altura y el tamaño de las plataformas, y a la ubicación de los enemigos y obstáculos. Las restricciones corresponden al tamaño, la posición y la separación de las plataformas, para evitar saltos imposibles; a que cada enemigo u obstáculo esté sobre una plataforma, es decir, que no quede incrustado en ella ni flotando sin superficie; y, finalmente, a que el nivel sea completable. Además, el inicio y el final del nivel deben quedar bien definidos~\cite{saavedra2026}. La restricción de completitud es la más importante, ya que involucra a todas las plataformas en su conjunto y no a cada una por separado~\cite{smith2009,depontes2022}.
+
+El objetivo es minimizar la diferencia entre la cantidad solicitada y la cantidad real de plataformas, enemigos y obstáculos. El enunciado agrega como consideraciones la estética y la variabilidad de los niveles, la densidad de enemigos y obstáculos, y la linealidad del recorrido, entendida como cuánto varía la altura de las plataformas entre sí, es decir, su verticalidad~\cite{saavedra2026}.
+
+La dificultad recae principalmente en que el número de niveles posibles crece de manera exponencial con el largo del nivel~\cite{dahlskog2013}, además de que simular a un jugador para comprobar la completitud es costoso~\cite{green2020}. Por otra parte, aspectos como la diversión o el ritmo de juego son difíciles de expresar de manera numérica~\cite{smith2009,dahlskog2013}.
+
+Este problema pertenece a la familia de problemas de PCG, que incluye la generación de mapas, reglas y niveles de otros tipos de juegos~\cite{togelius2011}. Un ejemplo es la generación de mapas para juegos de disparos en primera persona (\textit{FPS}) como \textit{DOOM}, donde la calidad del mapa se mide con otros parámetros, como sus características estructurales~\cite{giacomello2019}. En cambio, en los juegos de plataformas la validez recae en las restricciones físicas. Dentro de la generación de niveles de plataformas se encuentran variantes como la generación de niveles infinitos~\cite{depontes2022}, la generación a partir de las mecánicas que el jugador debe ejecutar~\cite{green2020}, la generación basada en el ritmo~\cite{smith2009} y la basada en niveles existentes~\cite{dahlskog2013,summerville2018}.
+
+\section{Estado del Arte}\label{sec:eda}
+
+\subsection{Origen y marco conceptual}
+
+La generación procedural se utiliza en videojuegos desde la década de 1980, inicialmente para ahorrar memoria y ofrecer contenido prácticamente ilimitado~\cite{togelius2011}. Los primeros generadores fueron constructivos: producían el contenido en una sola pasada siguiendo reglas fijas, sin evaluar el resultado. El estudio académico del problema se consolida hacia 2011, cuando Togelius et al.~\cite{togelius2011} formalizan el PCG basado en búsqueda (SBPCG): un algoritmo de búsqueda, típicamente evolutivo, produce candidatos y una función de evaluación les asigna un valor que determina cuáles se conservan. Desde entonces, los juegos de plataformas se han convertido en el género más estudiado por la investigación en PCG, con \textit{Super Mario Bros.} como caso de referencia~\cite{summerville2018}.
+
+La taxonomía de Togelius et al. distingue si el contenido se genera durante el juego (\textit{online}) o antes (\textit{offline}), si es necesario u opcional, y si el generador es constructivo o sigue un esquema de generar y probar (\textit{generate-and-test}). También clasifica la evaluación en directa, cuando se calcula a partir de propiedades observables del contenido; por simulación, cuando un agente juega el contenido; e interactiva, cuando participa un jugador humano. Al momento de esa revisión, los niveles se evaluaban casi siempre de forma directa~\cite{togelius2011}. Estas categorías se utilizan a continuación para clasificar los trabajos revisados.
+
+\subsection{M\'etodos empleados}
+
+\paragraph{Enfoques constructivos.}
+Smith et al.~\cite{smith2009} proponen un generador para plataformas 2D basado en el ritmo de las acciones del jugador. El método opera en dos niveles: primero genera grupos rítmicos (\textit{rhythm groups}), secuencias de acciones de movimiento y salto con sus tiempos, y luego una gramática traduce cada acción en geometría, con 14 tipos de salto y 5 de movimiento; los grupos se unen mediante plataformas de descanso. La jugabilidad se asegura por construcción, porque un modelo físico balístico restringe la geometría que la gramática puede producir. El sistema genera alrededor de 1000 candidatos y elige el mejor con dos críticos: la distancia a una línea de control definida por el diseñador y una prueba $\chi^2$ sobre la frecuencia de componentes. Sus limitaciones son que solo modela dos acciones, no contempla la dificultad, su evaluación es cualitativa y no se adapta a niveles de exploración~\cite{smith2009}.
+
+\paragraph{Enfoques basados en búsqueda.}
+Dahlskog y Togelius~\cite{dahlskog2013} utilizan una estrategia evolutiva $(\mu+\lambda)$ en la que cada individuo es una cadena de largo 200 sobre un alfabeto de 24 ``rebanadas verticales'' de $1\times 13$ bloques extraídas de \textit{Super Mario Bros.} La función de \textit{fitness} maximiza la cantidad de patrones de diseño presentes, a partir de un catálogo de 23 patrones en cinco familias (enemigos, abismos, valles, caminos múltiples y escaleras), y asigna un valor muy negativo, aunque no infinito, a las secuencias injugables para que sigan participando en la reproducción. En un estudio con 24 jugadores, sus niveles resultaron levemente más divertidos y parecidos a los originales que los de la función invertida, aunque con diferencias marginales; el método tiende a sobrecargar el nivel con patrones y no captura bien el ritmo. Cabe notar que el texto reporta $\mu=\lambda=50$, pero describe una población de 200 en la que se conserva la mitad superior, cifras que no son consistentes entre sí.
+
+de Pontes et al.~\cite{depontes2022} abordan la generación \textit{online} en un juego de plataformas infinito mediante optimización por enjambre de partículas (PSO), con coeficientes de inercia y aceleración que varían linealmente. El nivel se representa como una lista de columnas, cada una con una altura (que en el juego de prueba varía entre 0 y 12) y atributos que indican pinchos o relojes; en esa implementación, el nivel se genera en segmentos de 100 columnas. La función objetivo simula los saltos mediante parábolas y penaliza los desniveles mayores al salto máximo, los abismos demasiado anchos y el exceso de pinchos contiguos, sin garantizar que el nivel sea completable. Con poblaciones de al menos 15 partículas, el PSO converge en 10 a 50 iteraciones, frente a los cientos de generaciones de un algoritmo genético previo, y reduce el tiempo de generación de unos 4~s a cerca de 0,6~s. El trabajo no explica cómo se discretizan las posiciones continuas de las partículas sobre una representación de valores enteros y booleanos.
+
+Green et al.~\cite{green2020} emplean FI-2Pop, un algoritmo evolutivo que mantiene por separado una población factible y otra infactible. El cromosoma es una secuencia de escenas tomadas de un corpus de 1691 fragmentos generados con \textit{Constrained MAP-Elites} y etiquetados según sus mecánicas, y el objetivo es reproducir las mecánicas de una traza de juego de referencia. La jugabilidad se evalúa por simulación: un agente A* juega el nivel y, si no lo completa, la restricción mide la proporción recorrida. Entre el 87~\% y el 100~\% de los niveles resultaron jugables, frente a un 25--28,5~\% de un generador voraz y un 10,75~\% de uno aleatorio. Como limitaciones, la diversidad queda acotada por el corpus, los niveles tienden a ser planos y la evaluación depende de un agente que solo completa el 52~\% de los niveles originales~\cite{green2020}.
+
+\paragraph{Aprendizaje automático y enfoques híbridos.}
+Summerville et al.~\cite{summerville2018} definen la generación mediante aprendizaje automático (PCGML) como la producción de contenido a partir de modelos entrenados con contenido existente, sin explorar un espacio mediante búsqueda. Para \textit{Super Mario Bros.} se han usado n-gramas y redes LSTM sobre secuencias de columnas, y cadenas de Markov multidimensionales sobre grillas; los modelos de n-gramas toman como base las rebanadas verticales de Dahlskog y Togelius. Estos métodos solo sesgan la generación hacia niveles jugables, por ejemplo incorporando trayectorias simuladas del jugador en los datos, y enfrentan la escasez de datos de entrenamiento y la falta de \textit{benchmarks} comunes~\cite{summerville2018}.
+
+Giacomello et al.~\cite{giacomello2019} combinan ambos paradigmas: entrenan una red generativa antagónica (GAN) con niveles reales y aplican CMA-ES sobre su espacio latente, de modo que la búsqueda opera sobre un vector de 100 valores reales en lugar de la imagen de $128\times 128$ celdas del nivel. El objetivo es minimizar la distancia entre siete características estructurales del nivel generado y las de un nivel de referencia. Aunque el trabajo trata niveles de \textit{DOOM}, se incluye porque la búsqueda en un espacio latente es independiente del género y ataca el problema de la dimensionalidad. CMA-ES supera a \textit{hill climbing} en los tres tipos de nivel probados, pero solo converge en uno de ellos, y el método no verifica la jugabilidad~\cite{giacomello2019}.
+
+\subsection{Representaciones}
+
+Togelius et al.~\cite{togelius2011} plantean que una buena representación debe tener una dimensionalidad adecuada y alta localidad, es decir, que un cambio pequeño en el genotipo produzca un cambio pequeño en la calidad del contenido. La representación más directa, una matriz de \textit{tiles} del nivel completo, puede describir cualquier nivel, pero genera un espacio de búsqueda enorme en el que casi ningún candidato es jugable; por esa razón Dahlskog y Togelius la descartan en favor de rebanadas verticales~\cite{dahlskog2013}. Las representaciones revisadas reducen la dimensionalidad agrupando elementos en unidades mayores: acciones rítmicas~\cite{smith2009}, columnas~\cite{depontes2022}, rebanadas~\cite{dahlskog2013}, escenas~\cite{green2020} o un vector latente~\cite{giacomello2019}. Summerville et al.~\cite{summerville2018} agrupan estas alternativas en secuencias, grillas y grafos.
+
+Cada agrupación implica un compromiso. Las unidades predefinidas, como rebanadas o escenas, garantizan que cada pieza sea válida por sí sola, pero limitan la variedad al repertorio disponible~\cite{dahlskog2013,green2020}. Las columnas parametrizadas de de Pontes et al. mantienen alta localidad, ya que modificar la altura de una columna altera solo su entorno inmediato, y permiten evaluar los saltos de forma local~\cite{depontes2022}. El vector latente comprime más el espacio, pero pierde la relación directa entre cada variable y un elemento visible del nivel~\cite{giacomello2019}.
+
+\subsection{S\'intesis comparativa}
+
+El Cuadro~\ref{tab:comp} resume los trabajos revisados según la clasificación de Togelius et al.~\cite{togelius2011}.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{|>{\raggedright\arraybackslash}p{2.0cm}|>{\raggedright\arraybackslash}p{2.0cm}|>{\raggedright\arraybackslash}p{2.5cm}|>{\raggedright\arraybackslash}p{1.8cm}|>{\raggedright\arraybackslash}p{2.0cm}|>{\raggedright\arraybackslash}p{1.3cm}|}
+\hline
+\textbf{Trabajo} & \textbf{Técnica} & \textbf{Representación} & \textbf{Evaluación} & \textbf{Jugabilidad} & \textbf{Modo} \\ \hline
+Smith et al.~\cite{smith2009} & Gramática + críticos & Grupos rítmicos & Directa & Garantizada por construcción & \textit{Offline} \\ \hline
+Dahlskog y Togelius~\cite{dahlskog2013} & Estrategia evolutiva & Rebanadas verticales & Directa & Penalización & \textit{Offline} \\ \hline
+de Pontes et al.~\cite{depontes2022} & PSO & Columnas & Directa & Penalización & \textit{Online} \\ \hline
+Green et al.~\cite{green2020} & FI-2Pop & Escenas & Simulación (A*) & Restricción verificada por agente & \textit{Offline} \\ \hline
+Summerville et al.~\cite{summerville2018} & n-gramas, LSTM, Markov & Secuencias y grillas & Aprendida de datos & Solo sesgada & \textit{Offline} \\ \hline
+Giacomello et al.~\cite{giacomello2019} & GAN + CMA-ES & Vector latente & Directa & No verificada & \textit{Offline} \\ \hline
+\end{tabular}
+\caption{Comparación de los trabajos revisados.}
+\label{tab:comp}
+\end{table}
+
+La comparación muestra tres estrategias para la jugabilidad: por construcción~\cite{smith2009}, por penalización en la función objetivo~\cite{dahlskog2013,depontes2022} y por simulación con un agente~\cite{green2020}. Ninguno de los métodos con evaluación directa garantiza que el nivel sea completable; la generación de contenido injugable, que Togelius et al. señalan como falla catastrófica en 2011~\cite{togelius2011}, sigue presente en los métodos de PCGML en 2018~\cite{summerville2018}. Las estrategias que tratan la jugabilidad de forma explícita tienen un costo: la construcción restringe la variedad de mecánicas y la simulación depende de la calidad del agente. En cuanto a resultados, el mayor porcentaje de niveles jugables corresponde a Green et al.~\cite{green2020} y los menores tiempos de generación, compatibles con el modo \textit{online}, a de Pontes et al.~\cite{depontes2022}. Ningún trabajo compara sus resultados contra los de otro sobre un mismo conjunto de pruebas, lo que impide establecer un mejor método en términos absolutos.
+
+\subsection{Tendencia actual}
+
+La tendencia apunta a enfoques híbridos que combinan modelos aprendidos con búsqueda~\cite{giacomello2019}, a la composición de niveles a partir de fragmentos previamente generados y validados~\cite{green2020} y al uso de información sobre las acciones del jugador para guiar la generación~\cite{green2020,summerville2018}. Las deudas pendientes del área son garantizar la jugabilidad sin depender de un agente costoso y evaluar con usuarios: entre los trabajos revisados, solo Dahlskog y Togelius~\cite{dahlskog2013} realizan un estudio con jugadores, con una muestra de 24 personas.
+
+\section{Modelo Matem\'atico}\label{sec:modelo}
+
+\subsection{Paradigma y representaci\'on}
+El problema se formula como un problema de optimización con restricciones: la función objetivo proviene del enunciado~\cite{saavedra2026} y las restricciones combinan las del enunciado con un modelo simplificado de la física del salto, como el usado por Smith et al.~\cite{smith2009} y de Pontes et al.~\cite{depontes2022}. Siguiendo la representación por columnas de de Pontes et al. y las rebanadas verticales de Dahlskog y Togelius~\cite{depontes2022,dahlskog2013}, el nivel se describe columna por columna: cada columna está vacía o contiene un tramo de plataforma a una altura determinada, y sobre ese tramo puede haber un enemigo o un obstáculo. Se asume un nivel lineal, que se recorre de izquierda a derecha y tiene a lo más una plataforma por columna. Con este supuesto, una plataforma corresponde a una secuencia maximal de columnas ocupadas consecutivas.
+
+\subsection{Par\'ametros}
+\begin{itemize}
+\item $W, H \in \mathbb{Z}^+$: ancho y alto del nivel en \textit{tiles}. Columnas $X=\{1,\dots,W\}$ y alturas válidas $Y=\{1,\dots,H-2\}$; la fila superior queda libre para ubicar entidades.
+\item $P^*, E^*, O^* \in \mathbb{Z}_{\ge 0}$: cantidades solicitadas de plataformas, enemigos y obstáculos.
+\item $\ell_{\min}, \ell_{\max}$: largo mínimo y máximo de una plataforma, en columnas.
+\item $g_{\min} \ge 1$: separación mínima, en columnas vacías, entre plataformas consecutivas.
+\item $J$: altura máxima que el personaje puede subir en un salto.
+\item $D(\Delta)$: máxima cantidad de columnas vacías que el personaje puede cruzar en un salto con desnivel $\Delta$ (destino menos origen). Es no creciente en $\Delta$ y se obtiene del modelo físico del juego~\cite{smith2009,depontes2022}.
+\item $k$: largo de las zonas seguras de inicio y meta.
+\item $R$: máximo de columnas consecutivas con obstáculos que el personaje puede saltar.
+\item $\delta \in (0,1)$: densidad máxima de entidades respecto de las columnas ocupadas.
+\end{itemize}
+
+\subsection{Variables}
+Para cada columna $x \in X$:
+\begin{itemize}
+\item $s_x \in \{0,1\}$: vale 1 si la columna $x$ contiene un tramo de plataforma.
+\item $h_x \in Y$: altura del tramo de plataforma en la columna $x$ (solo tiene sentido si $s_x=1$).
+\item $e_x \in \{0,1\}$: vale 1 si hay un enemigo sobre la plataforma en la columna $x$.
+\item $o_x \in \{0,1\}$: vale 1 si hay un obstáculo sobre la plataforma en la columna $x$.
+\end{itemize}
+Con $s_0 = 0$ por convención, se definen las expresiones auxiliares
+\[
+b_x = s_x\,(1-s_{x-1}), \qquad N_P=\sum_{x\in X} b_x, \qquad N_E=\sum_{x\in X} e_x, \qquad N_O=\sum_{x\in X} o_x,
+\]
+donde $b_x$ vale 1 si en la columna $x$ comienza una plataforma, y $N_P$, $N_E$ y $N_O$ son las cantidades de plataformas, enemigos y obstáculos del nivel. Para cada par de columnas $a<c$ se define además $V(a,c)=1$ si $s_a = s_c = 1$ y $s_t = 0$ para todo $a<t<c$, es decir, si $a$ es el borde derecho de una plataforma y $c$ el borde izquierdo de la siguiente.
+
+\subsection{Funci\'on objetivo}
+\begin{equation}
+\min f = |N_P - P^*| + |N_E - E^*| + |N_O - O^*|
+\end{equation}
+La función corresponde a $\Delta_{\text{platforms}}+\Delta_{\text{enemies}}+\Delta_{\text{obstacles}}$ del enunciado~\cite{saavedra2026}: suma las diferencias absolutas entre las cantidades solicitadas y las obtenidas, y su valor óptimo es $f=0$.
+
+\subsection{Restricciones}
+\textbf{(R1) Continuidad de cada plataforma.} Dos columnas ocupadas y contiguas pertenecen a la misma plataforma, por lo que deben tener la misma altura:
+\begin{equation}
+s_x = 1 \wedge s_{x+1}=1 \;\Rightarrow\; h_x = h_{x+1} \qquad \forall x \in \{1,\dots,W-1\}
+\end{equation}
+
+\textbf{(R2) Tamaño de las plataformas.} Toda plataforma tiene al menos $\ell_{\min}$ columnas y ninguna ventana de $\ell_{\max}+1$ columnas puede estar completamente ocupada:
+\begin{align}
+b_x = 1 \;&\Rightarrow\; s_t = 1 \quad \forall t \in \{x,\dots,x+\ell_{\min}-1\} && \forall x \in X\\
+\textstyle\sum_{t=x}^{x+\ell_{\max}} s_t \;&\le\; \ell_{\max} && \forall x \in \{1,\dots,W-\ell_{\max}\}
+\end{align}
+
+\textbf{(R3) Separación.} Después de una plataforma debe haber al menos $g_{\min}$ columnas vacías:
+\begin{equation}
+s_x = 1 \wedge s_{x+1} = 0 \;\Rightarrow\; s_t = 0 \quad \forall t \in \{x+1,\dots,\min(x+g_{\min},W)\} \qquad \forall x \in X
+\end{equation}
+
+\textbf{(R4) Soporte y ocupación única.} Cada enemigo u obstáculo debe estar sobre una plataforma, y una columna no puede tener ambos:
+\begin{equation}
+e_x + o_x \le s_x \qquad \forall x \in X
+\end{equation}
+
+\textbf{(R5) Inicio y meta.} Las primeras y últimas $k$ columnas forman plataformas sin entidades, de modo que el inicio y el final del nivel quedan definidos:
+\begin{equation}
+s_x = 1, \quad e_x = o_x = 0 \qquad \forall x \in \{1,\dots,k\} \cup \{W-k+1,\dots,W\}
+\end{equation}
+
+\textbf{(R6) Densidad.} La cantidad de entidades no puede superar una fracción $\delta$ de las columnas ocupadas, y no puede haber más de $R$ columnas seguidas con obstáculos, en línea con la penalización de peligros contiguos de de Pontes et al.~\cite{depontes2022}:
+\begin{align}
+\textstyle\sum_{x\in X}(e_x+o_x) \;&\le\; \delta \textstyle\sum_{x\in X} s_x \\
+\textstyle\sum_{t=x}^{x+R} o_t \;&\le\; R && \forall x \in \{1,\dots,W-R\}
+\end{align}
+
+\textbf{(R7) Completitud.} Cada salto entre plataformas consecutivas debe ser realizable: el desnivel no puede superar la altura máxima de salto, el abismo no puede superar el alcance horizontal correspondiente a ese desnivel y las columnas de despegue y aterrizaje deben estar libres de obstáculos:
+\begin{equation}
+V(a,c) = 1 \;\Rightarrow\; h_c - h_a \le J \;\wedge\; c-a-1 \le D(h_c-h_a) \;\wedge\; o_a = o_c = 0 \qquad \forall a<c
+\end{equation}
+
+Como el nivel es lineal y el personaje lo recorre de izquierda a derecha, existe un camino desde el inicio hasta la meta si y solo si cada salto entre plataformas consecutivas es realizable y cada secuencia de obstáculos dentro de una plataforma se puede saltar, condición que aseguran (R6) y (R7). Así, la completitud se verifica en tiempo $O(W)$ recorriendo el nivel una vez, sin simular a un agente como en Green et al.~\cite{green2020}. El modelo supone que los enemigos son estáticos y pueden saltarse, que la física se resume en $J$ y $D(\cdot)$ y que no hay plataformas móviles. Al usar el modelo dentro de una metaheurística, las restricciones que no se impongan por construcción pueden convertirse en penalizaciones, como hacen Dahlskog y Togelius y de Pontes et al.~\cite{dahlskog2013,depontes2022}.
+
+\subsection{Espacio de b\'usqueda}
+Sin considerar las restricciones, cada columna puede estar vacía o contener una plataforma en una de las $H-2$ alturas válidas con uno de tres estados (vacía, con enemigo o con obstáculo). El tamaño del espacio es
+\begin{equation}
+|S| = \bigl(1 + 3(H-2)\bigr)^{W}.
+\end{equation}
+Para un segmento de $W=100$ columnas y $H=13$, como los usados por de Pontes et al. y Dahlskog y Togelius~\cite{depontes2022,dahlskog2013}, se obtiene $|S| = 34^{100} \approx 10^{153}$. Una matriz de \textit{tiles} del mismo tamaño con cuatro tipos de \textit{tile} tendría $4^{1300} \approx 10^{783}$ configuraciones, por lo que la representación por columnas reduce el espacio en más de 600 órdenes de magnitud. Las restricciones (R1) a (R7) reducen aún más la región factible.
+
+\section{Conclusiones}\label{sec:concl}
+Las técnicas revisadas no resuelven exactamente el problema planteado. Algunas buscan niveles jugables con un cierto ritmo de juego~\cite{smith2009}; otras, niveles similares a los de \textit{Super Mario Bros.}~\cite{dahlskog2013,summerville2018}; otras, que los niveles se resuelvan ejecutando una serie de mecánicas~\cite{green2020}; otras, niveles infinitos generados en tiempo real~\cite{depontes2022}; y otras, mapas de otro género con características estructurales dadas~\cite{giacomello2019}. Ninguna resuelve el objetivo planteado al inicio: generar un nivel de plataformas con una cantidad dada de plataformas, enemigos y obstáculos.
+
+Casi todas las técnicas consideran, de forma explícita o implícita, las mecánicas y la física del salto, pero difieren en el tratamiento de la jugabilidad. Los métodos constructivos la aseguran a costa de la variedad de los niveles~\cite{smith2009}, mientras que los métodos de búsqueda con evaluación directa la penalizan sin garantizarla~\cite{dahlskog2013,depontes2022}. La simulación con agentes la verifica, pero con un costo computacional alto~\cite{green2020}, y los métodos de aprendizaje solo la favorecen de manera estadística~\cite{summerville2018}. Las limitaciones comunes son la escasa evaluación con usuarios reales, la ausencia de conjuntos de prueba comunes para comparar generadores y la falta de datos de entrenamiento. Por otro lado, también existen problemas de reproducibilidad, como la configuración inconsistente de la estrategia evolutiva en~\cite{dahlskog2013} y la falta de detalle sobre la discretización del PSO en~\cite{depontes2022}.
+
+La estrategia más prometedora para resolver el problema es combinar una representación compacta con una verificación de la jugabilidad de bajo costo. El modelo propuesto representa el nivel por columnas, de modo que la completitud queda dada por condiciones locales entre plataformas consecutivas, que se revisan en tiempo lineal. Para la siguiente entrega se propone aplicar una técnica de búsqueda sobre esta representación, junto con un operador de reparación que ajuste las alturas, los anchos de los abismos y las posiciones de las entidades que violen alguna de las restricciones, principalmente de (R4) a (R7). De este modo, la búsqueda se mantendría dentro de la región factible y la función objetivo se concentraría en las cantidades solicitadas.
+
+Como trabajo futuro se propone incorporar la linealidad, la variabilidad y la estética como métricas secundarias~\cite{saavedra2026}. También se propone extender el modelo a niveles no lineales, con más de una plataforma por columna y más de un camino posible, en los que una verificación local ya no sería suficiente, y validar los niveles generados con jugadores o con un agente como el de Green et al.~\cite{green2020}.
+
+\section{Uso LLMs}\label{sec:llm}
+\begin{enumerate}
+\item \textbf{Herramientas utilizadas:} Claude (Anthropic), mediante claude.ai, la aplicación de escritorio con acceso a la carpeta del proyecto (modelo Claude Opus 5.5) y Claude Code (modelo Claude Sonnet 5.5); NotebookLM y Gemini (Google).
+\item \textbf{Propósito de uso:} análisis de la pauta y planificación del trabajo; búsqueda de fuentes y obtención de sus entradas bibliográficas; construcción de una matriz comparativa de los siete trabajos revisados; generación de videos explicativos de cada artículo como apoyo de estudio; redacción de borradores de las secciones del informe; revisión de ortografía, tercera persona y formato en \LaTeX; configuración de la plantilla.
+\item \textbf{Prompts relevantes:} solicitud de una guía de la entrega a partir de la rúbrica, la plantilla y la presentación del problema; prompts de búsqueda acotados a una lista cerrada de artículos, con la instrucción de no sustituir ni inventar referencias; construcción de la matriz comparativa a partir de los PDF; generación de un esqueleto del estado del arte y luego de su redacción completa; reorganización del informe y redacción de las secciones restantes; revisión de los textos escritos por el autor para la definición del problema y las conclusiones. El detalle de cada prompt se encuentra en el registro de uso de IA del proyecto (\texttt{registro\_ia.md}).
+\item \textbf{Nivel de edición:} los borradores del resumen, la introducción, el estado del arte y el modelo matemático fueron generados por Claude a partir de la matriz comparativa y del enunciado; el autor los revisó y corrigió las cifras y afirmaciones que no coincidían con los artículos. La definición del problema y las conclusiones fueron reescritas por el autor con redacción propia, y Claude se limitó a corregir ortografía, tercera persona, formato y tres imprecisiones conceptuales. Las fuentes que entregó NotebookLM en la primera búsqueda se descartaron por no ser académicas ni pertinentes. Esta sección fue redactada con apoyo de Claude a partir del registro de uso.
+\item \textbf{Validación:} las cifras y afirmaciones del estado del arte se contrastaron con los siete artículos citados. Producto de esta revisión se corrigieron los porcentajes de referencia reportados por Green et al.~\cite{green2020}, la afirmación de Summerville et al.~\cite{summerville2018} sobre el género más estudiado y el rango de alturas de de Pontes et al.~\cite{depontes2022}, que es propio de su juego de prueba. Las entradas bibliográficas se revisaron una a una contra los PDF y la presentación del ayudante, y el modelo matemático se comparó con el enunciado del problema. Finalmente, se verificó que el documento compilara sin errores ni citas indefinidas.
+\end{enumerate}
+
+\bibliographystyle{plain}
+\bibliography{Referencias}
+
+\end{document}

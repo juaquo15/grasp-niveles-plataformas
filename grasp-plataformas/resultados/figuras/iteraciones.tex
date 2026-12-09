@@ -1,0 +1,21 @@
+\begin{tikzpicture}
+\begin{axis}[title={Instancias \emph{max}}, width=0.46\linewidth, height=5cm, xlabel={iteraciones $N$}, ylabel={$D$ medio}, xmode=log, xtick={10,50,100,200}, xticklabels={10,50,100,200}, ymajorgrids, legend style={font=\scriptsize, at={(0.5,-0.35)}, anchor=north, legend columns=-1}]
+\addplot+[mark=*] coordinates {(10,0.2475) (50,0.2472) (100,0.2467) (200,0.2457)};
+\addlegendentry{inst1}
+\addplot+[mark=square*] coordinates {(10,0.2487) (50,0.2487) (100,0.2483) (200,0.2478)};
+\addlegendentry{inst2}
+\end{axis}
+\end{tikzpicture}
+
+\begin{tikzpicture}
+\begin{axis}[title={Instancias \emph{min}}, width=0.46\linewidth, height=5cm, xlabel={iteraciones $N$}, ylabel={cambios de altura (media)}, xmode=log, xtick={10,50,100,200}, xticklabels={10,50,100,200}, ymajorgrids, legend style={font=\scriptsize, at={(0.5,-0.35)}, anchor=north, legend columns=-1}]
+\addplot+[mark=*] coordinates {(10,63.8000) (50,66.3000) (100,67.0000) (200,67.9000)};
+\addlegendentry{inst3}
+\addplot+[mark=square*] coordinates {(10,86.4000) (50,90.3000) (100,90.8000) (200,91.5000)};
+\addlegendentry{inst4}
+\addplot+[mark=triangle*] coordinates {(10,40.4000) (50,43.7000) (100,45.6000) (200,46.7000)};
+\addlegendentry{inst5}
+\addplot+[mark=diamond*] coordinates {(10,58.3000) (50,64.0000) (100,65.9000) (200,66.3000)};
+\addlegendentry{inst6}
+\end{axis}
+\end{tikzpicture}
